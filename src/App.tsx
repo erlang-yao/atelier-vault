@@ -648,6 +648,10 @@ export default function App() {
     setNoteOverrides(saveNoteOverride(itemId, { title }))
   }
 
+  const handleSaveSubtitle = (itemId: string, subtitle: string) => {
+    setNoteOverrides(saveNoteOverride(itemId, { subtitle }))
+  }
+
   const handleToggleFavorite = (itemId: string) => {
     setFavoriteIds((prev) => {
       const next = new Set(prev)
@@ -1089,6 +1093,7 @@ export default function App() {
           getNote={getNote}
           onSaveNote={handleSaveNote}
           onSaveTitle={handleSaveTitle}
+          onSaveSubtitle={handleSaveSubtitle}
           onDeleteItem={(item) => void handleDeleteItem(item)}
           onChangeIndex={(next) => {
             setLightboxIndex(next)

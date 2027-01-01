@@ -37,6 +37,7 @@ interface CollectorLightboxProps {
   getNote: (item: VaultItem) => string
   onSaveNote: (itemId: string, note: string) => void
   onSaveTitle: (itemId: string, title: string) => void
+  onSaveSubtitle: (itemId: string, subtitle: string) => void
   onDeleteItem: (item: VaultItem) => void
   onChangeIndex: (nextIdx: number) => void
   onClose: () => void
@@ -69,6 +70,7 @@ export function CollectorLightbox({
   getNote,
   onSaveNote,
   onSaveTitle,
+  onSaveSubtitle,
   onDeleteItem,
   onChangeIndex,
   onClose,
@@ -93,6 +95,7 @@ export function CollectorLightbox({
   const [liteMode] = useState<boolean>(() => isMobileLiteMode())
   const otherDecks = allDecks.filter((d) => d.id !== deck.id)
   const [draftTitle, setDraftTitle] = useState(item?.title ?? '')
+  const [draftSubtitle, setDraftSubtitle] = useState(item?.subtitle ?? '')
   const [draftNote, setDraftNote] = useState(item ? getNote(item) : '')
 
   useEffect(() => {
@@ -107,6 +110,7 @@ export function CollectorLightbox({
     setSelectedSwatchHex(null)
     setCopiedRecipe(false)
     setDraftTitle(item.title)
+    setDraftSubtitle(item.subtitle ?? '')
     setDraftNote(getNote(item))
   }, [item?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -534,34 +538,64 @@ export function CollectorLightbox({
                   </button>
                 </div>
 
-                {/* Card Title */}
+                {/* Card Title & Subtitle */}
                 {isCurator ? (
-                  <label className="block">
-                    <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
-                      作品名 · TITLE（可编辑）
-                    </span>
-                    <input
-                      type="text"
-                      value={draftTitle}
-                      onChange={(e) => {
-                        setDraftTitle(e.target.value)
-                        onSaveTitle(item.id, e.target.value)
-                      }}
-                      className={`font-editorial mt-1 w-full rounded-lg border bg-transparent px-3 py-1.5 text-[18px] font-medium tracking-[0.04em] focus:outline-none ${
-                        isGallery
-                          ? 'border-[#141312]/16 focus:border-[#141312]'
-                          : 'border-white/12 focus:border-[#D4AF72]'
-                      }`}
-                    />
-                  </label>
+                  <div className="space-y-2">
+                    <label className="block">
+                      <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
+                        作品名 · TITLE（可编辑）
+                      </span>
+                      <input
+                        type="text"
+                        value={draftTitle}
+                        onChange={(e) => {
+                          setDraftTitle(e.target.value)
+                          onSaveTitle(item.id, e.target.value)
+                        }}
+                        placeholder="输入作品名"
+                        className={`font-editorial mt-1 w-full rounded-lg border bg-transparent px-3 py-1.5 text-[18px] font-medium tracking-[0.04em] focus:outline-none ${
+                          isGallery
+                            ? 'border-[#141312]/16 focus:border-[#141312]'
+                            : 'border-white/12 focus:border-[#D4AF72]'
+                        }`}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
+                        副标题 · SUBTITLE（可编辑，留空即隐藏）
+                      </span>
+                      <input
+                        type="text"
+                        value={draftSubtitle}
+                        onChange={(e) => {
+                          setDraftSubtitle(e.target.value)
+                          onSaveSubtitle(item.id, e.target.value)
+                        }}
+                        placeholder="输入副标题，留空则不显示"
+                        className={`mt-1 w-full rounded-lg border bg-transparent px-3 py-1.5 text-[12.5px] tracking-[0.03em] focus:outline-none ${
+                          isGallery
+                            ? 'border-[#141312]/16 focus:border-[#141312]'
+                            : 'border-white/12 focus:border-[#D4AF72]'
+                        }`}
+                      />
+                    </label>
+                  </div>
                 ) : (
                   <div>
-                    <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
-                      作品名 · TITLE
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
+                        作品名 · TITLE
+                      </span>
+                      <span className="text-[10.5px] opacity-55">
+                        解锁右上角「馆长」后可修改标题与副标题
+                      </span>
+                    </div>
                     <p className="font-editorial mt-0.5 text-[20px] font-medium tracking-[0.04em]">
                       {draftTitle}
                     </p>
+                    {draftSubtitle && (
+                      <p className="mt-0.5 text-[12px] opacity-65">{draftSubtitle}</p>
+                    )}
                   </div>
                 )}
 
