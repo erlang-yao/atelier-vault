@@ -1,5 +1,5 @@
-/* Light offline-first cache for Atelier Vault (repeat opens instant on mobile) */
-const CACHE_NAME = 'atelier-vault-static-v1'
+/* Resilient offline-first cache for Atelier Vault v2 (guards against stale chunk black screens) */
+const CACHE_NAME = 'atelier-vault-static-v2'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -13,9 +13,7 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(
-          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)),
-        ),
+        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
       )
       .then(() => self.clients.claim()),
   )
@@ -31,12 +29,12 @@ self.addEventListener('fetch', (event) => {
   // Skip video files & range requests so mobile Safari streaming never breaks
   if (req.headers.has('range') || url.pathname.endsWith('.mp4')) return
 
-  // Navigation / HTML: network-first so new GitHub Pages deploys apply immediately
+  // Navigation / HTML: always network-first so new GitHub Pages deploys apply immediately
   if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res && res.ok) {
+          if (res && res.ok && res.status === 200) {
             const copy = res.clone()
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {})
           }
@@ -47,22 +45,26 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Hashed JS/CSS assets & static WebP images: cache-first for instant repeat loads
-  const isCacheableStatic =
-    url.pathname.includes('/assets/') ||
-    url.pathname.includes('/collections/') ||
-    url.pathname.endsWith('.webp') ||
-    url.pathname.endsWith('.js') ||
-    url.pathname.endsWith('.css')
+  // Verify MIME type before caching JS/CSS/WebP so a 404/HTML fallback never poisons the cache
+  const isScript = url.pathname.endsWith('.js')
+  const isStyle = url.pathname.endsWith('.css')
+  const isImage = url.pathname.endsWith('.webp') || url.pathname.endsWith('.png') || url.pathname.endsWith('.jpg')
 
-  if (isCacheableStatic) {
+  if (isScript || isStyle || isImage) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached
         return fetch(req).then((res) => {
           if (res && res.ok && res.status === 200) {
-            const copy = res.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {})
+            const ct = res.headers.get('content-type') || ''
+            const looksValid =
+              (isScript && !ct.includes('text/html')) ||
+              (isStyle && !ct.includes('text/html')) ||
+              (isImage && ct.startsWith('image/'))
+            if (looksValid) {
+              const copy = res.clone()
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {})
+            }
           }
           return res
         })

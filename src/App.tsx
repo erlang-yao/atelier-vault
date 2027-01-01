@@ -1,32 +1,42 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './components/Icons'
 import { VaultShelf, type ShelfFilter } from './components/VaultShelf'
+import { lazyWithRetry } from './utils/lazyWithRetry'
 
-const BlindBoxOverlay = lazy(() =>
-  import('./components/BlindBoxOverlay').then((m) => ({ default: m.BlindBoxOverlay })),
+const BlindBoxOverlay = lazyWithRetry(
+  () => import('./components/BlindBoxOverlay').then((m) => ({ default: m.BlindBoxOverlay })),
+  'BlindBoxOverlay',
 )
-const CollectorLightbox = lazy(() =>
-  import('./components/CollectorLightbox').then((m) => ({ default: m.CollectorLightbox })),
+const CollectorLightbox = lazyWithRetry(
+  () => import('./components/CollectorLightbox').then((m) => ({ default: m.CollectorLightbox })),
+  'CollectorLightbox',
 )
-const ColorConstellationView = lazy(() =>
-  import('./components/ColorConstellationView').then((m) => ({
-    default: m.ColorConstellationView,
-  })),
+const ColorConstellationView = lazyWithRetry(
+  () =>
+    import('./components/ColorConstellationView').then((m) => ({
+      default: m.ColorConstellationView,
+    })),
+  'ColorConstellationView',
 )
-const CrateTray = lazy(() =>
-  import('./components/CrateTray').then((m) => ({ default: m.CrateTray })),
+const CrateTray = lazyWithRetry(
+  () => import('./components/CrateTray').then((m) => ({ default: m.CrateTray })),
+  'CrateTray',
 )
-const CreateDeckModal = lazy(() =>
-  import('./components/CreateDeckModal').then((m) => ({ default: m.CreateDeckModal })),
+const CreateDeckModal = lazyWithRetry(
+  () => import('./components/CreateDeckModal').then((m) => ({ default: m.CreateDeckModal })),
+  'CreateDeckModal',
 )
-const CuratorModal = lazy(() =>
-  import('./components/CuratorModal').then((m) => ({ default: m.CuratorModal })),
+const CuratorModal = lazyWithRetry(
+  () => import('./components/CuratorModal').then((m) => ({ default: m.CuratorModal })),
+  'CuratorModal',
 )
-const ExhibitionOverlay = lazy(() =>
-  import('./components/ExhibitionOverlay').then((m) => ({ default: m.ExhibitionOverlay })),
+const ExhibitionOverlay = lazyWithRetry(
+  () => import('./components/ExhibitionOverlay').then((m) => ({ default: m.ExhibitionOverlay })),
+  'ExhibitionOverlay',
 )
-const OrbitRingGallery = lazy(() =>
-  import('./components/OrbitRingGallery').then((m) => ({ default: m.OrbitRingGallery })),
+const OrbitRingGallery = lazyWithRetry(
+  () => import('./components/OrbitRingGallery').then((m) => ({ default: m.OrbitRingGallery })),
+  'OrbitRingGallery',
 )
 import { SEED_DECKS } from './data/seedCatalog'
 import {
@@ -341,7 +351,7 @@ export default function App() {
     setActiveCardIndex(itemIndex)
     setLightboxIndex(itemIndex)
     setShelfAmbientHex(null)
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    window.scrollTo(0, 0)
   }, [])
 
   const handleFindSimilarColor = useCallback((hex: string) => {
@@ -748,7 +758,7 @@ export default function App() {
 
   return (
     <div
-      className={`relative flex min-h-screen flex-col transition-colors duration-500 ${
+      className={`relative isolate flex min-h-screen flex-col transition-colors duration-500 ${
         isGallery ? 'gallery-white-wall text-[#141312]' : 'bg-[#0E0C0A] text-[#F3ECE1]'
       }`}
     >
@@ -832,7 +842,7 @@ export default function App() {
                       vaultAudio.playCardBrush(1.04)
                       setSelectedColorHex(null)
                       setHomeMode(tab.id)
-                      window.scrollTo({ top: 0, behavior: 'instant' })
+                      window.scrollTo(0, 0)
                     }}
                     className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] transition ${
                       active
@@ -1031,7 +1041,7 @@ export default function App() {
             onBackToShelf={() => {
               setOpenDeckId(null)
               setLightboxIndex(null)
-              window.scrollTo({ top: 0, behavior: 'instant' })
+              window.scrollTo(0, 0)
             }}
             onUploadFiles={handleUploadFiles}
             onReorderItem={handleReorderItem}
@@ -1046,7 +1056,7 @@ export default function App() {
             onOpenDirectCard={handleOpenDirectCard}
             onBackToShelf={() => {
               setHomeMode('shelf')
-              window.scrollTo({ top: 0, behavior: 'instant' })
+              window.scrollTo(0, 0)
             }}
           />
         ) : homeMode === 'constellation' ? (
@@ -1057,7 +1067,7 @@ export default function App() {
             onOpenDirectCard={handleOpenDirectCard}
             onBackToShelf={() => {
               setHomeMode('shelf')
-              window.scrollTo({ top: 0, behavior: 'instant' })
+              window.scrollTo(0, 0)
             }}
           />
         ) : (
@@ -1079,7 +1089,7 @@ export default function App() {
               setTrayViewMode('crate')
               setActiveCardIndex(initialCardIndex)
               setShelfAmbientHex(null)
-              window.scrollTo({ top: 0, behavior: 'instant' })
+              window.scrollTo(0, 0)
             }}
             onOpenDirectCard={handleOpenDirectCard}
             onTriggerBlindBox={handleTriggerBlindBox}
@@ -1152,7 +1162,7 @@ export default function App() {
             setTrayViewMode('crate')
             setActiveCardIndex(done.itemIndex)
             setLightboxIndex(done.itemIndex)
-            window.scrollTo({ top: 0, behavior: 'instant' })
+            window.scrollTo(0, 0)
           }}
         />
       )}

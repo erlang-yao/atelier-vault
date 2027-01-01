@@ -822,7 +822,9 @@ export function CrateTray({
               <>
                 {/* Intense Color-Matched Volumetric Corona Halo + Rotating Conic Prism Wheel */}
                 <div
-                  className="pointer-events-none absolute top-1/2 left-1/2 h-[660px] w-[980px] -translate-x-1/2 -translate-y-1/2 blur-3xl transition-all duration-700"
+                  className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 transition-all duration-700 ${
+                    liteMode ? 'h-[420px] w-[420px] blur-2xl' : 'h-[660px] w-[980px] blur-3xl'
+                  }`}
                   style={{
                     background: isGallery
                       ? `radial-gradient(ellipse 56% 52% at 50% 48%, ${activeItem.ambientHex}42 0%, ${activeItem.palette[1] ?? '#7BA8E8'}22 45%, transparent 74%)`
@@ -838,28 +840,30 @@ export function CrateTray({
                   />
                 )}
 
-                {/* Tilted 3D Perspective Floor Magic Array Ring Beneath the Summoned Card */}
-                <div
-                  className="pointer-events-none absolute top-1/2 left-1/2"
-                  style={{
-                    perspective: '1100px',
-                    transform: 'translate(-50%, 10%)',
-                    opacity: isGallery ? 0.55 : 0.78,
-                  }}
-                >
-                  <div style={{ transform: 'rotateX(74deg) scale(1.18)' }}>
-                    <CelestialAstrolabeSvg
-                      accentHex={deck.accent}
-                      ambientHex={activeItem.ambientHex}
-                      palette={activeItem.palette}
-                      archetype={activeArrayMeta.id}
-                      theme={theme}
-                      size={520}
-                      vibrant
-                      liteMode={liteMode}
-                    />
+                {/* Tilted 3D Perspective Floor Magic Array Ring Beneath the Summoned Card (Desktop only for mobile compositor safety) */}
+                {!liteMode && (
+                  <div
+                    className="pointer-events-none absolute top-1/2 left-1/2"
+                    style={{
+                      perspective: '1100px',
+                      transform: 'translate(-50%, 10%)',
+                      opacity: isGallery ? 0.55 : 0.78,
+                    }}
+                  >
+                    <div style={{ transform: 'rotateX(74deg) scale(1.18)' }}>
+                      <CelestialAstrolabeSvg
+                        accentHex={deck.accent}
+                        ambientHex={activeItem.ambientHex}
+                        palette={activeItem.palette}
+                        archetype={activeArrayMeta.id}
+                        theme={theme}
+                        size={520}
+                        vibrant
+                        liteMode={liteMode}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Summoning Shockwave Ring on Every Card / Array Change */}
                 <div

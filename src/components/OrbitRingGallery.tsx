@@ -605,6 +605,8 @@ export function OrbitRingGallery({
             marginLeft: `${-cardW / 2}px`,
             marginTop: `${-cardH / 2}px`,
             transform: transformStr,
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
             opacity: assembling ? 0.12 : 1,
             transition: assembling
               ? 'none'
@@ -757,23 +759,38 @@ export function OrbitRingGallery({
             transform: `translate3d(0, 0, ${baseCameraZ}px) rotateX(-4deg)`,
           }}
         >
-          {/* Horizontal Prismatic Celestial Astrolabe Floor Inside the Cylinder */}
-          <div
-            className="pointer-events-none absolute top-0 left-0"
-            style={{
-              transform: `translate(-50%, -50%) translateY(${isMultiTier ? 295 : 165}px) rotateX(90deg)`,
-              opacity: isGallery ? 0.62 : 0.85,
-            }}
-          >
-            <CelestialAstrolabeSvg
-              accentHex="#F5D38A"
-              ambientHex={hoveredEntry?.item.ambientHex ?? '#68DBFF'}
-              theme={theme}
-              size={760}
-              vibrant
-              liteMode={liteMode}
+          {/* Horizontal Prismatic Celestial Astrolabe Floor Inside the Cylinder (Desktop only; lightweight CSS ring on mobile to avoid WebKit 3D crash) */}
+          {liteMode ? (
+            <div
+              className="pointer-events-none absolute top-0 left-0 rounded-full border"
+              style={{
+                width: '520px',
+                height: '520px',
+                transform: `translate(-50%, -50%) translateY(${isMultiTier ? 295 : 165}px) rotateX(90deg)`,
+                borderColor: isGallery ? 'rgba(122,89,44,0.28)' : `${hoveredEntry?.item.ambientHex ?? '#68DBFF'}55`,
+                background: isGallery
+                  ? 'radial-gradient(circle, rgba(122,89,44,0.08) 0%, transparent 70%)'
+                  : `radial-gradient(circle, ${hoveredEntry?.item.ambientHex ?? '#68DBFF'}22 0%, transparent 68%)`,
+              }}
             />
-          </div>
+          ) : (
+            <div
+              className="pointer-events-none absolute top-0 left-0"
+              style={{
+                transform: `translate(-50%, -50%) translateY(${isMultiTier ? 295 : 165}px) rotateX(90deg)`,
+                opacity: isGallery ? 0.62 : 0.85,
+              }}
+            >
+              <CelestialAstrolabeSvg
+                accentHex="#F5D38A"
+                ambientHex={hoveredEntry?.item.ambientHex ?? '#68DBFF'}
+                theme={theme}
+                size={760}
+                vibrant
+                liteMode={liteMode}
+              />
+            </div>
+          )}
 
           {/* TIER TOP (-1): Rotates CLOCKWISE */}
           {topEntries.length > 0 && (

@@ -11,8 +11,25 @@ body,
   min-height: 100%;
   margin: 0;
   padding: 0;
+  background-color: #0e0c0a;
+  color: #f3ece1;
   font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Mobile GPU Compositor Safety: skip heavy backdrop-filter stacks that black-out WebViews/Safari */
+.is-mobile-lite .backdrop-blur-md,
+.is-mobile-lite .backdrop-blur-xl {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.is-mobile-lite .holo-foil-sheen {
+  mix-blend-mode: screen;
+}
+
+.is-mobile-lite .holo-foil-grain {
+  display: none;
 }
 
 .font-editorial {
