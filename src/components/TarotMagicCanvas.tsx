@@ -112,15 +112,20 @@ export function TarotMagicCanvas({
 
     let cw = 900
     let ch = 600
-    let dpr = liteMode ? 1 : Math.min(2, window.devicePixelRatio || 1)
+    let dpr = liteMode ? 1 : Math.min(1.5, window.devicePixelRatio || 1)
+    let gradCacheKey = ''
+    let cachedRayGrads: CanvasGradient[] = []
+    let cachedPillarGrad: CanvasGradient | null = null
+    let cachedFlareGrad: CanvasGradient | null = null
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
       cw = Math.max(320, rect.width)
       ch = Math.max(320, rect.height)
-      dpr = liteMode ? 1 : Math.min(2, window.devicePixelRatio || 1)
+      dpr = liteMode ? 1 : Math.min(1.5, window.devicePixelRatio || 1)
       canvas.width = Math.round(cw * dpr)
       canvas.height = Math.round(ch * dpr)
+      gradCacheKey = ''
     }
     resize()
     window.addEventListener('resize', resize)
@@ -175,20 +180,46 @@ export function TarotMagicCanvas({
 
       const cx = cw * 0.5
       const cy = ch * 0.43
+      const rayRadius = Math.max(cw, ch) * 0.62
+      const flareW = Math.min(cw * 0.92, 980)
+
+      // Rebuild cached gradients ONLY when card palette or canvas size changes (0 allocations per frame!)
+      const nextKey = `${cw}x${ch}:${activePalette.join(',')}`
+      if (nextKey !== gradCacheKey) {
+        gradCacheKey = nextKey
+        cachedRayGrads = activePalette.slice(0, 4).map((col) => {
+          const rg = ctx.createRadialGradient(cx, cy, 24, cx, cy, rayRadius)
+          rg.addColorStop(0, col)
+          rg.addColorStop(0.45, col)
+          rg.addColorStop(1, 'rgba(0,0,0,0)')
+          return rg
+        })
+        const pg = ctx.createLinearGradient(cx - 230, cy, cx + 230, cy)
+        pg.addColorStop(0, 'rgba(0,0,0,0)')
+        pg.addColorStop(0.26, ambient)
+        pg.addColorStop(0.5, '#FFF8DF')
+        pg.addColorStop(0.74, activePalette[2])
+        pg.addColorStop(1, 'rgba(0,0,0,0)')
+        cachedPillarGrad = pg
+
+        const hf = ctx.createLinearGradient(cx - flareW * 0.5, cy, cx + flareW * 0.5, cy)
+        hf.addColorStop(0, 'rgba(0,0,0,0)')
+        hf.addColorStop(0.24, ambient)
+        hf.addColorStop(0.45, '#FFF9E2')
+        hf.addColorStop(0.5, '#FFFFFF')
+        hf.addColorStop(0.55, '#FFF9E2')
+        hf.addColorStop(0.76, activePalette[3])
+        hf.addColorStop(1, 'rgba(0,0,0,0)')
+        cachedFlareGrad = hf
+      }
 
       // 1. Rotating Volumetric God-Ray Beams Sweeping Behind the Magic Array
       const rayCount = liteMode ? 8 : 14
-      const rayRadius = Math.max(cw, ch) * 0.62
       for (let i = 0; i < rayCount; i++) {
         const ang = (i / rayCount) * Math.PI * 2 + t * (i % 2 === 0 ? 0.12 : -0.09)
         const halfSpread = 0.048 + 0.025 * Math.sin(t * 1.6 + i)
-        const rayGrad = ctx.createRadialGradient(cx, cy, 24, cx, cy, rayRadius)
-        const col = activePalette[i % 4]
-        rayGrad.addColorStop(0, col)
-        rayGrad.addColorStop(0.45, col)
-        rayGrad.addColorStop(1, 'rgba(0,0,0,0)')
-        ctx.globalAlpha = (isGallery ? 0.05 : 0.11 + 0.05 * Math.sin(t * 2.1 + i * 1.3))
-        ctx.fillStyle = rayGrad
+        ctx.globalAlpha = isGallery ? 0.05 : 0.11 + 0.05 * Math.sin(t * 2.1 + i * 1.3)
+        ctx.fillStyle = cachedRayGrads[i % cachedRayGrads.length]
         ctx.beginPath()
         ctx.moveTo(cx, cy)
         ctx.arc(cx, cy, rayRadius, ang - halfSpread, ang + halfSpread)
@@ -200,35 +231,25 @@ export function TarotMagicCanvas({
       pillarAlphaRef.current = Math.max(0.32, pillarAlphaRef.current * 0.945)
       flarePulseRef.current = Math.max(0.42, flarePulseRef.current * 0.94)
 
-      const pGrad = ctx.createLinearGradient(cx - 230, cy, cx + 230, cy)
-      pGrad.addColorStop(0, 'rgba(0,0,0,0)')
-      pGrad.addColorStop(0.26, ambient)
-      pGrad.addColorStop(0.5, '#FFF8DF')
-      pGrad.addColorStop(0.74, activePalette[2])
-      pGrad.addColorStop(1, 'rgba(0,0,0,0)')
-      ctx.globalAlpha = pillarAlphaRef.current * (isGallery ? 0.14 : 0.28)
-      ctx.fillStyle = pGrad
-      ctx.fillRect(cx - 230, 0, 460, ch)
+      if (cachedPillarGrad) {
+        ctx.globalAlpha = pillarAlphaRef.current * (isGallery ? 0.14 : 0.28)
+        ctx.fillStyle = cachedPillarGrad
+        ctx.fillRect(cx - 230, 0, 460, ch)
+      }
 
-      // Horizontal Anamorphic Cinema Flare across the stage
-      const flareW = Math.min(cw * 0.92, 980)
-      const hFlare = ctx.createLinearGradient(cx - flareW * 0.5, cy, cx + flareW * 0.5, cy)
-      hFlare.addColorStop(0, 'rgba(0,0,0,0)')
-      hFlare.addColorStop(0.24, ambient)
-      hFlare.addColorStop(0.45, '#FFF9E2')
-      hFlare.addColorStop(0.5, '#FFFFFF')
-      hFlare.addColorStop(0.55, '#FFF9E2')
-      hFlare.addColorStop(0.76, activePalette[3])
-      hFlare.addColorStop(1, 'rgba(0,0,0,0)')
-      ctx.globalAlpha = flarePulseRef.current * (isGallery ? 0.2 : 0.52)
-      ctx.fillStyle = hFlare
-      ctx.fillRect(cx - flareW * 0.5, cy - 2.5, flareW, 5)
-      ctx.globalAlpha = flarePulseRef.current * (isGallery ? 0.1 : 0.24)
-      ctx.fillRect(cx - flareW * 0.42, cy - 16, flareW * 0.84, 32)
+      if (cachedFlareGrad) {
+        ctx.globalAlpha = flarePulseRef.current * (isGallery ? 0.2 : 0.52)
+        ctx.fillStyle = cachedFlareGrad
+        ctx.fillRect(cx - flareW * 0.5, cy - 2.5, flareW, 5)
+        ctx.globalAlpha = flarePulseRef.current * (isGallery ? 0.1 : 0.24)
+        ctx.fillRect(cx - flareW * 0.42, cy - 16, flareW * 0.84, 32)
+      }
 
-      // 3. Counter-Swirling Neon Plasma Ribbons Orbiting the Hero Card
+      // 3. Batched Counter-Swirling Neon Plasma Ribbons (12 strokes/frame instead of 432!)
       const ribbonCount = liteMode ? 2 : 4
-      const segs = liteMode ? 18 : 36
+      const segs = liteMode ? 16 : 24
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
       for (let ribbon = 0; ribbon < ribbonCount; ribbon++) {
         const dir = ribbon % 2 === 0 ? 1 : -1
         const rx = [258, 308, 224, 344][ribbon]
@@ -237,50 +258,46 @@ export function TarotMagicCanvas({
         const speed = [1.05, 0.78, 1.24, 0.62][ribbon]
         const headAngle = t * speed * dir + ribbon * 1.65
         const ribbonColor = activePalette[ribbon % activePalette.length]
+        const cosT = Math.cos(tilt)
+        const sinT = Math.sin(tilt)
 
-        for (let s = 1; s <= segs; s++) {
+        const pts: Array<[number, number]> = []
+        for (let s = 0; s <= segs; s++) {
           const frac = s / segs
-          const a0 = headAngle - (1 - (s - 1) / segs) * 2.6 * dir
-          const a1 = headAngle - (1 - frac) * 2.6 * dir
-
-          const lx0 = Math.cos(a0) * rx
-          const ly0 = Math.sin(a0) * ry
-          const x0 = cx + lx0 * Math.cos(tilt) - ly0 * Math.sin(tilt)
-          const y0 = cy + lx0 * Math.sin(tilt) + ly0 * Math.cos(tilt)
-
-          const lx1 = Math.cos(a1) * rx
-          const ly1 = Math.sin(a1) * ry
-          const x1 = cx + lx1 * Math.cos(tilt) - ly1 * Math.sin(tilt)
-          const y1 = cy + lx1 * Math.sin(tilt) + ly1 * Math.cos(tilt)
-
-          ctx.lineCap = 'round'
-          // Wide plasma halo
-          ctx.strokeStyle = ribbonColor
-          ctx.globalAlpha = frac * frac * (isGallery ? 0.18 : 0.38)
-          ctx.lineWidth = 4 + frac * 16
-          ctx.beginPath()
-          ctx.moveTo(x0, y0)
-          ctx.lineTo(x1, y1)
-          ctx.stroke()
-
-          // Vivid mid neon ribbon
-          ctx.strokeStyle = ribbonColor
-          ctx.globalAlpha = frac * frac * (isGallery ? 0.38 : 0.82)
-          ctx.lineWidth = 1.6 + frac * 5.2
-          ctx.beginPath()
-          ctx.moveTo(x0, y0)
-          ctx.lineTo(x1, y1)
-          ctx.stroke()
-
-          // White-hot core
-          ctx.strokeStyle = '#FFFDF5'
-          ctx.globalAlpha = frac * frac * (isGallery ? 0.3 : 0.94)
-          ctx.lineWidth = 0.8 + frac * 2.2
-          ctx.beginPath()
-          ctx.moveTo(x0, y0)
-          ctx.lineTo(x1, y1)
-          ctx.stroke()
+          const a = headAngle - (1 - frac) * 2.5 * dir
+          const lx = Math.cos(a) * rx
+          const ly = Math.sin(a) * ry
+          pts.push([cx + lx * cosT - ly * sinT, cy + lx * sinT + ly * cosT])
         }
+
+        // Outer neon plasma halo (single batched stroke)
+        ctx.strokeStyle = ribbonColor
+        ctx.globalAlpha = isGallery ? 0.14 : 0.32
+        ctx.lineWidth = 11
+        ctx.beginPath()
+        ctx.moveTo(pts[0][0], pts[0][1])
+        for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s][0], pts[s][1])
+        ctx.stroke()
+
+        // Leading vibrant ribbon
+        const leadStart = Math.floor(segs * 0.32)
+        ctx.strokeStyle = ribbonColor
+        ctx.globalAlpha = isGallery ? 0.34 : 0.78
+        ctx.lineWidth = 4.2
+        ctx.beginPath()
+        ctx.moveTo(pts[leadStart][0], pts[leadStart][1])
+        for (let s = leadStart + 1; s < pts.length; s++) ctx.lineTo(pts[s][0], pts[s][1])
+        ctx.stroke()
+
+        // Incandescent white-hot core over front half
+        const coreStart = Math.floor(segs * 0.56)
+        ctx.strokeStyle = '#FFFDF5'
+        ctx.globalAlpha = isGallery ? 0.28 : 0.92
+        ctx.lineWidth = 1.8
+        ctx.beginPath()
+        ctx.moveTo(pts[coreStart][0], pts[coreStart][1])
+        for (let s = coreStart + 1; s < pts.length; s++) ctx.lineTo(pts[s][0], pts[s][1])
+        ctx.stroke()
 
         // Starburst comet head on each orbital ribbon!
         const lxh = Math.cos(headAngle) * rx
@@ -303,14 +320,15 @@ export function TarotMagicCanvas({
         const twinkle = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3.4 + m.phase))
         const col = activePalette[m.colorIdx]
         if (m.kind === 'bokeh') {
-          const bGrad = ctx.createRadialGradient(m.x, m.y, 1, m.x, m.y, m.size)
-          bGrad.addColorStop(0, '#FFFDF5')
-          bGrad.addColorStop(0.35, col)
-          bGrad.addColorStop(1, 'rgba(0,0,0,0)')
-          ctx.globalAlpha = twinkle * (isGallery ? 0.16 : 0.34)
-          ctx.fillStyle = bGrad
+          ctx.globalAlpha = twinkle * (isGallery ? 0.12 : 0.22)
+          ctx.fillStyle = col
           ctx.beginPath()
           ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.globalAlpha = twinkle * (isGallery ? 0.2 : 0.42)
+          ctx.fillStyle = '#FFFDF5'
+          ctx.beginPath()
+          ctx.arc(m.x, m.y, m.size * 0.34, 0, Math.PI * 2)
           ctx.fill()
         } else if (m.kind === 'diamond') {
           ctx.globalAlpha = twinkle * (isGallery ? 0.52 : 0.92)

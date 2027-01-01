@@ -968,51 +968,45 @@ export function CrateTray({
             })()}
           </div>
 
-          {/* Lower Stage: Ordered Stationary Curved Gilded Tarot Fan Hand (non-looping) */}
+          {/* Lower Stage: Smooth Gliding Virtualized Tarot Fan (translates active card to center, never crowds even with 100+ cards!) */}
           <div className="relative -mt-2 flex h-[182px] w-full max-w-[1040px] items-end justify-center overflow-visible sm:h-[238px]">
             {(() => {
-              const maxFan = liteMode ? 7 : 13
-              const half = Math.floor(maxFan / 2)
-              let start = Math.max(0, safeIndex - half)
-              const end = Math.min(items.length, start + maxFan)
-              start = Math.max(0, end - maxFan)
-              const fanSlice = items.slice(start, end)
-              const fanMid = (fanSlice.length - 1) / 2
+              const visibleHalf = liteMode ? 3 : 5
+              const renderHalf = visibleHalf + 1 // +1 fade buffer on each wing so cards glide smoothly in/out
+              const spreadStep = liteMode ? 44 : 68
+              const fanW = liteMode ? 84 : 114
+              const fanH = liteMode ? 114 : 154
 
-              return fanSlice.map((card, localIdx) => {
-                const realIdx = start + localIdx
-                const rel = localIdx - fanMid
-                const isSelected = realIdx === safeIndex
-                const isHov = hoveredTarotIdx === realIdx
+              return items.map((card, realIdx) => {
+                const rel = realIdx - safeIndex
+                const absRel = Math.abs(rel)
+                if (absRel > renderHalf) return null
 
-                // Graceful tarot arc curvature keeping outer cards cleanly inside mobile 390px & desktop frame
-                const spreadStep = liteMode
-                  ? 38
-                  : fanSlice.length <= 7
-                    ? 76
-                    : fanSlice.length <= 10
-                      ? 64
-                      : 54
+                const isEdgeBuffer = absRel > visibleHalf
+                const isSelected = rel === 0
+                const isHov = !isEdgeBuffer && hoveredTarotIdx === realIdx
+
                 const tx = rel * spreadStep
-                const arcDrop = rel * rel * (liteMode ? 3.2 : fanSlice.length <= 7 ? 4.4 : 2.15)
-                const rot = rel * (liteMode ? 6.2 : fanSlice.length <= 7 ? 6.4 : 4.2)
-                const liftY = isSelected ? (liteMode ? -18 : -24) : isHov ? -16 : 0
-                const sc = isSelected ? 1.07 : isHov ? 1.04 : 0.96
-                const fanW = liteMode ? 84 : 118
-                const fanH = liteMode ? 114 : 158
+                const arcDrop = rel * rel * (liteMode ? 3.2 : 2.5)
+                const rot = rel * (liteMode ? 5.6 : 4.2)
+                const liftY = isSelected ? (liteMode ? -18 : -24) : isHov ? -14 : 0
+                const sc = isEdgeBuffer ? 0.84 : isSelected ? 1.08 : isHov ? 1.04 : Math.max(0.88, 0.97 - absRel * 0.016)
+                const op = isEdgeBuffer ? 0 : Math.max(0.55, 1 - absRel * 0.075)
 
                 return (
                   <button
                     key={card.id}
                     type="button"
                     onMouseEnter={() => {
+                      if (isEdgeBuffer) return
                       setHoveredTarotIdx(realIdx)
-                      vaultAudio.playCardBrush(0.9 + (localIdx / Math.max(1, fanSlice.length)) * 0.22)
+                      vaultAudio.playCardBrush(0.95 + Math.max(-4, Math.min(4, rel)) * 0.03)
                     }}
                     onMouseLeave={() =>
                       setHoveredTarotIdx((curr) => (curr === realIdx ? null : curr))
                     }
                     onClick={() => {
+                      if (isEdgeBuffer) return
                       if (isSelected) {
                         onOpenLightbox(realIdx)
                       } else {
@@ -1020,22 +1014,23 @@ export function CrateTray({
                         onChangeActiveIndex(realIdx)
                       }
                     }}
-                    title={isSelected ? `再次点击放大：${card.title}` : `抽起：${card.title}`}
+                    title={isSelected ? `再次点击放大：${card.title}` : `平移抽起：${card.title}`}
                     style={{
                       left: '50%',
                       bottom: liteMode ? '34px' : '44px',
                       width: `${fanW}px`,
                       height: `${fanH}px`,
-                      zIndex: isSelected ? 30 : isHov ? 25 : 10 + Math.round(10 - Math.abs(rel)),
-                      transform: `translate3d(calc(-50% + ${tx}px), ${arcDrop + liftY}px, 0) rotate(${rot}deg) scale(${sc})`,
+                      zIndex: isSelected ? 30 : isHov ? 25 : 20 - absRel,
+                      opacity: op,
+                      pointerEvents: isEdgeBuffer ? 'none' : 'auto',
+                      willChange: 'transform',
+                      transform: `translate3d(calc(-50% + ${tx}px), ${(arcDrop + liftY).toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${sc.toFixed(3)})`,
                       transition:
-                        'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 300ms ease, border-color 300ms ease',
-                      borderColor: isSelected ? '#FFF1BA' : `${card.ambientHex}cc`,
+                        'transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease',
+                      borderColor: isSelected ? '#FFF1BA' : `${card.ambientHex}bb`,
                       boxShadow: isSelected
-                        ? `0 18px 36px rgba(0,0,0,0.88), 0 0 26px ${card.ambientHex}aa, 0 0 12px rgba(255,232,165,0.72)`
-                        : isHov
-                          ? `0 16px 30px rgba(0,0,0,0.8), 0 0 20px ${card.ambientHex}88`
-                          : `0 12px 24px rgba(0,0,0,0.68), 0 0 12px ${card.ambientHex}42`,
+                        ? `0 18px 34px rgba(0,0,0,0.85), 0 0 22px ${card.ambientHex}99`
+                        : '0 10px 20px rgba(0,0,0,0.62)',
                     }}
                     className="absolute overflow-hidden rounded-[12px] border-[2px] bg-[#16120E] focus:outline-none"
                   >
@@ -1045,14 +1040,6 @@ export function CrateTray({
                       loading="eager" decoding="async"
                       draggable={false}
                       className="h-full w-full object-cover object-[50%_22%]"
-                    />
-                    {/* Colorful Prismatic Edge Glow Tint on Every Fan Card */}
-                    <div
-                      className="pointer-events-none absolute inset-0"
-                      style={{
-                        background: `linear-gradient(135deg, ${card.ambientHex}38 0%, transparent 45%, rgba(255,232,165,0.22) 100%)`,
-                        mixBlendMode: 'screen',
-                      }}
                     />
                     <div
                       className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/82 via-black/32 to-transparent px-2 pt-5 pb-1.5 transition-opacity ${
