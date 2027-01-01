@@ -7,7 +7,12 @@ import {
 } from 'react'
 import type { SeedDeck, TrayViewMode, VaultItem, VaultTheme } from '../types/vault'
 import { vaultAudio } from '../utils/vaultAudio'
-import { CelestialAstrolabeSvg } from './CelestialAstrolabeSvg'
+import {
+  CelestialAstrolabeSvg,
+  MAGIC_ARRAY_LIST,
+  pickMagicArrayForColor,
+  type MagicArrayArchetype,
+} from './CelestialAstrolabeSvg'
 import { HoloCard } from './HoloCard'
 import { Icon } from './Icons'
 import { TarotMagicCanvas } from './TarotMagicCanvas'
@@ -61,6 +66,7 @@ export function CrateTray({
   const [dragTargetItemId, setDragTargetItemId] = useState<string | null>(null)
   const [moveMenuItemId, setMoveMenuItemId] = useState<string | null>(null)
   const [hoveredTarotIdx, setHoveredTarotIdx] = useState<number | null>(null)
+  const [manualArrayId, setManualArrayId] = useState<MagicArrayArchetype | null>(null)
   const draggingItemIdRef = useRef<string | null>(null)
   const wheelLockRef = useRef(0)
   const dragStartXRef = useRef<number | null>(null)
@@ -737,26 +743,48 @@ export function CrateTray({
         </div>
       ) : viewMode === 'tarot' ? (
         /* -------------------------------------------------------------------
-         * MODE B: Celestial Tarot Astrolabe + Curved Gilded Fan (塔罗星阵抽牌)
+         * MODE B: 6 Color-Keyed Mythic Magic Arrays + Curved Gilded Tarot Fan
          * ----------------------------------------------------------------- */
+        (() => {
+          const autoMeta = activeItem
+            ? pickMagicArrayForColor(activeItem.ambientHex)
+            : MAGIC_ARRAY_LIST[0]
+          const activeArrayMeta = manualArrayId
+            ? MAGIC_ARRAY_LIST.find((m) => m.id === manualArrayId) ?? autoMeta
+            : autoMeta
+
+          const cycleMagicArray = () => {
+            vaultAudio.playCardBrush(1.1)
+            if (manualArrayId === null) {
+              const currIdx = MAGIC_ARRAY_LIST.findIndex((m) => m.id === autoMeta.id)
+              setManualArrayId(MAGIC_ARRAY_LIST[(currIdx + 1) % MAGIC_ARRAY_LIST.length].id)
+            } else {
+              const currIdx = MAGIC_ARRAY_LIST.findIndex((m) => m.id === manualArrayId)
+              const nextIdx = currIdx + 1
+              setManualArrayId(nextIdx >= MAGIC_ARRAY_LIST.length ? null : MAGIC_ARRAY_LIST[nextIdx].id)
+            }
+          }
+
+          return (
         <div
           ref={crateStageRef}
           onPointerDown={handleStagePointerDown}
           onPointerUp={handleStagePointerUp}
           className="relative flex flex-1 flex-col items-center justify-between overflow-visible pt-4 pb-4"
         >
-          {/* 60fps Prismatic Aurora Ribbons, Rising Stardust & 48-Spark Summoning Burst */}
+          {/* 60fps Prismatic Aurora Ribbons, Rising Stardust & 56-Spark Summoning Burst */}
           {activeItem && (
             <TarotMagicCanvas
               accentHex={deck.accent}
               ambientHex={activeItem.ambientHex}
-              summonKey={activeItem.id}
+              palette={activeItem.palette}
+              summonKey={`${activeItem.id}-${activeArrayMeta.id}`}
               theme={theme}
             />
           )}
 
-          {/* Upper Stage: Spinning Celestial Astrolabe + Elevated Active Hero Tarot Card */}
-          <div className="relative flex h-[380px] w-full items-center justify-center sm:h-[405px]">
+          {/* Upper Stage: 640px Color-Matched Magic Array + Tilted 3D Floor Ring + Elevated Hero Card */}
+          <div className="relative flex h-[395px] w-full items-center justify-center sm:h-[420px]">
             {/* Left / Right Subtle Step Buttons */}
             <button
               type="button"
@@ -786,32 +814,59 @@ export function CrateTray({
               </Icon>
             </button>
 
-            {/* Multi-Layer Prismatic Cosmic God-Ray Backdrop + Spinning Magic Array */}
+            {/* Multi-Layer Color-Matched Cosmic Nebula + 640px Vertical Magic Array + 3D Floor Magic Ring */}
             {activeItem && (
               <>
                 <div
-                  className="pointer-events-none absolute top-1/2 left-1/2 h-[540px] w-[780px] -translate-x-1/2 -translate-y-1/2 blur-2xl transition-all duration-700"
+                  className="pointer-events-none absolute top-1/2 left-1/2 h-[580px] w-[860px] -translate-x-1/2 -translate-y-1/2 blur-2xl transition-all duration-700"
                   style={{
                     background: isGallery
-                      ? `radial-gradient(ellipse 52% 48% at 50% 48%, ${activeItem.ambientHex}32 0%, rgba(120,165,255,0.12) 45%, transparent 74%)`
-                      : `radial-gradient(ellipse 54% 50% at 50% 48%, ${activeItem.ambientHex}58 0%, rgba(124,98,245,0.24) 38%, rgba(255,198,112,0.14) 60%, transparent 78%)`,
+                      ? `radial-gradient(ellipse 52% 48% at 50% 48%, ${activeItem.ambientHex}34 0%, ${activeItem.palette[1] ?? '#7BA8E8'}16 45%, transparent 74%)`
+                      : `radial-gradient(ellipse 56% 52% at 50% 48%, ${activeItem.ambientHex}62 0%, ${activeItem.palette[1] ?? '#7C62F5'}2c 38%, ${activeItem.palette[2] ?? '#FFC670'}18 60%, transparent 78%)`,
                   }}
                 />
-                {/* Summoning Shockwave Ring on Every Card Change */}
+
+                {/* Tilted 3D Perspective Floor Magic Array Ring Beneath the Summoned Card */}
                 <div
-                  key={`wave-${activeItem.id}`}
+                  className="pointer-events-none absolute top-1/2 left-1/2"
+                  style={{
+                    perspective: '1100px',
+                    transform: 'translate(-50%, 10%)',
+                    opacity: isGallery ? 0.55 : 0.78,
+                  }}
+                >
+                  <div style={{ transform: 'rotateX(74deg) scale(1.18)' }}>
+                    <CelestialAstrolabeSvg
+                      accentHex={deck.accent}
+                      ambientHex={activeItem.ambientHex}
+                      palette={activeItem.palette}
+                      archetype={activeArrayMeta.id}
+                      theme={theme}
+                      size={520}
+                      vibrant
+                    />
+                  </div>
+                </div>
+
+                {/* Summoning Shockwave Ring on Every Card / Array Change */}
+                <div
+                  key={`wave-${activeItem.id}-${activeArrayMeta.id}`}
                   className="tarot-shockwave-ring"
                   style={{
                     border: `2px solid ${activeItem.ambientHex}`,
-                    boxShadow: `0 0 28px ${activeItem.ambientHex}aa, inset 0 0 24px #ffe69b66`,
+                    boxShadow: `0 0 32px ${activeItem.ambientHex}bb, inset 0 0 28px ${activeArrayMeta.signatureHex}77`,
                   }}
                 />
+
+                {/* Primary 640px Vertical Mythic Magic Array */}
                 <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                   <CelestialAstrolabeSvg
                     accentHex={deck.accent}
                     ambientHex={activeItem.ambientHex}
+                    palette={activeItem.palette}
+                    archetype={activeArrayMeta.id}
                     theme={theme}
-                    size={530}
+                    size={640}
                     vibrant
                   />
                 </div>
@@ -968,10 +1023,33 @@ export function CrateTray({
             })()}
           </div>
 
-          <p className={`font-mono-tech mt-3 text-[10px] tracking-[0.14em] uppercase ${muted}`}>
-            滚轮 / 点击下方星阵扇面抽牌 · 点击上方星轮主卡进入典藏灯箱
-          </p>
+          {/* Interactive Current Magic Array Pill (Auto-Matched by Artwork Color · Click to Cycle All 6!) */}
+          <div className="relative z-30 mt-3 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={cycleMagicArray}
+              className={`flex items-center gap-2 rounded-full border px-3.5 py-1 text-[11.5px] backdrop-blur-md transition hover:scale-[1.02] ${pillSurface}`}
+              title="点击轮换预览全部 6 套法阵，或回归随画作主色自动感应"
+            >
+              <span
+                className="h-2.5 w-2.5 rounded-full shadow-sm"
+                style={{
+                  backgroundColor: activeArrayMeta.signatureHex,
+                  boxShadow: `0 0 8px ${activeArrayMeta.signatureHex}`,
+                }}
+              />
+              <span className="font-medium">{activeArrayMeta.nameZh}</span>
+              <span className={`font-mono-tech text-[10px] ${muted}`}>
+                {manualArrayId ? '手动锁定 · 点此切换' : '随画主色感应 · 点此换阵'}
+              </span>
+            </button>
+            <span className={`font-mono-tech text-[10px] tracking-[0.12em] uppercase ${muted}`}>
+              滚轮 / 点击扇面抽牌 · 点主卡进灯箱
+            </span>
+          </div>
         </div>
+          )
+        })()
       ) : (
         /* -------------------------------------------------------------------
          * MODE B: Contact Sheet / Gallery Wall (平铺展墙)

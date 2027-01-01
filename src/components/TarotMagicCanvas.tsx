@@ -4,6 +4,7 @@ import type { VaultTheme } from '../types/vault'
 interface TarotMagicCanvasProps {
   accentHex: string
   ambientHex: string
+  palette?: string[]
   summonKey: string
   theme: VaultTheme
 }
@@ -39,17 +40,29 @@ interface AmbientMote {
 export function TarotMagicCanvas({
   accentHex,
   ambientHex,
+  palette,
   summonKey,
   theme,
 }: TarotMagicCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const burstsRef = useRef<BurstSpark[]>([])
   const pillarAlphaRef = useRef(0)
-  const colorsRef = useRef({ accent: accentHex, ambient: ambientHex })
+  const colorsRef = useRef({
+    accent: accentHex,
+    ambient: ambientHex,
+    swatches: palette && palette.length > 0 ? palette : [ambientHex, accentHex, '#7DF3FF', '#D68CFF'],
+  })
 
   useEffect(() => {
-    colorsRef.current = { accent: accentHex, ambient: ambientHex }
-  }, [accentHex, ambientHex])
+    colorsRef.current = {
+      accent: accentHex,
+      ambient: ambientHex,
+      swatches:
+        palette && palette.length > 0
+          ? [...palette, '#FFF4C8', ambientHex]
+          : [ambientHex, accentHex, '#7DF3FF', '#D68CFF', '#FFF4C8'],
+    }
+  }, [accentHex, ambientHex, palette])
 
   // Trigger radial prismatic spark burst + vertical beam pulse whenever summonKey changes
   useEffect(() => {
@@ -58,27 +71,30 @@ export function TarotMagicCanvas({
     const rect = canvas.getBoundingClientRect()
     const cx = rect.width * 0.5
     const cy = rect.height * 0.44
-    const palette = [ambientHex, accentHex, '#7DF3FF', '#D68CFF', '#FFF4C8', '#FF94C8']
+    const burstColors =
+      palette && palette.length > 0
+        ? [ambientHex, ...palette, '#FFF6D4', accentHex]
+        : [ambientHex, accentHex, '#7DF3FF', '#D68CFF', '#FFF4C8', '#FF94C8']
 
     const nextSparks: BurstSpark[] = []
-    for (let i = 0; i < 48; i++) {
-      const ang = (i / 48) * Math.PI * 2 + (Math.random() - 0.5) * 0.25
-      const spd = 2.4 + Math.random() * 5.8
+    for (let i = 0; i < 56; i++) {
+      const ang = (i / 56) * Math.PI * 2 + (Math.random() - 0.5) * 0.22
+      const spd = 2.8 + Math.random() * 6.4
       nextSparks.push({
-        x: cx + Math.cos(ang) * (20 + Math.random() * 28),
-        y: cy + Math.sin(ang) * (20 + Math.random() * 28),
+        x: cx + Math.cos(ang) * (20 + Math.random() * 30),
+        y: cy + Math.sin(ang) * (20 + Math.random() * 30),
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 0.8,
+        vy: Math.sin(ang) * spd - 0.9,
         life: 0,
-        maxLife: 34 + Math.random() * 34,
-        size: 2 + Math.random() * 4.5,
-        color: palette[i % palette.length],
-        isDiamond: i % 3 === 0,
+        maxLife: 36 + Math.random() * 36,
+        size: 2.2 + Math.random() * 4.8,
+        color: burstColors[i % burstColors.length],
+        isDiamond: i % 2 === 0,
       })
     }
     burstsRef.current = [...burstsRef.current.slice(-40), ...nextSparks]
     pillarAlphaRef.current = 1
-  }, [summonKey, accentHex, ambientHex])
+  }, [summonKey, accentHex, ambientHex, palette])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -128,8 +144,8 @@ export function TarotMagicCanvas({
 
     const frame = (now: number) => {
       const t = (now - startTime) * 0.001
-      const { accent, ambient } = colorsRef.current
-      const palette = [ambient, accent, '#7DF3FF', '#D68CFF']
+      const { accent, ambient, swatches } = colorsRef.current
+      const activePalette = [ambient, swatches[0] || accent, swatches[1] || '#7DF3FF', swatches[2] || '#D68CFF']
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, cw, ch)
@@ -150,20 +166,20 @@ export function TarotMagicCanvas({
       ctx.fillStyle = pGrad
       ctx.fillRect(cx - 170, 0, 340, ch)
 
-      // 2. Twin Counter-Swirling Prismatic Aurora Ribbons Orbiting the Hero Card
-      for (let ribbon = 0; ribbon < 2; ribbon++) {
-        const dir = ribbon === 0 ? 1 : -1
-        const rx = ribbon === 0 ? 228 : 262
-        const ry = ribbon === 0 ? 112 : 138
-        const tilt = ribbon === 0 ? -0.34 : 0.38
-        const headAngle = t * (ribbon === 0 ? 0.95 : 0.72) * dir + ribbon * 2.1
-        const ribbonColor = ribbon === 0 ? ambient : '#D892FF'
+      // 2. Triple Counter-Swirling Color-Matched Aurora Ribbons Orbiting the Hero Card
+      for (let ribbon = 0; ribbon < 3; ribbon++) {
+        const dir = ribbon % 2 === 0 ? 1 : -1
+        const rx = ribbon === 0 ? 242 : ribbon === 1 ? 286 : 204
+        const ry = ribbon === 0 ? 116 : ribbon === 1 ? 148 : 96
+        const tilt = ribbon === 0 ? -0.34 : ribbon === 1 ? 0.36 : 0.08
+        const headAngle = t * (ribbon === 0 ? 0.96 : ribbon === 1 ? 0.72 : 1.15) * dir + ribbon * 2.1
+        const ribbonColor = activePalette[ribbon % activePalette.length]
 
-        const segs = 28
+        const segs = 30
         for (let s = 1; s <= segs; s++) {
           const frac = s / segs
-          const a0 = headAngle - (1 - (s - 1) / segs) * 2.15 * dir
-          const a1 = headAngle - (1 - frac) * 2.15 * dir
+          const a0 = headAngle - (1 - (s - 1) / segs) * 2.25 * dir
+          const a1 = headAngle - (1 - frac) * 2.25 * dir
 
           const lx0 = Math.cos(a0) * rx
           const ly0 = Math.sin(a0) * ry
@@ -177,8 +193,8 @@ export function TarotMagicCanvas({
 
           // Outer glow ribbon
           ctx.strokeStyle = ribbonColor
-          ctx.globalAlpha = frac * frac * (isGallery ? 0.24 : 0.42)
-          ctx.lineWidth = 2 + frac * 8
+          ctx.globalAlpha = frac * frac * (isGallery ? 0.24 : 0.46)
+          ctx.lineWidth = 2.4 + frac * 9.5
           ctx.lineCap = 'round'
           ctx.beginPath()
           ctx.moveTo(x0, y0)
@@ -187,8 +203,8 @@ export function TarotMagicCanvas({
 
           // Incandescent core
           ctx.strokeStyle = '#FFF9E6'
-          ctx.globalAlpha = frac * frac * (isGallery ? 0.25 : 0.65)
-          ctx.lineWidth = 0.8 + frac * 2.2
+          ctx.globalAlpha = frac * frac * (isGallery ? 0.26 : 0.72)
+          ctx.lineWidth = 0.9 + frac * 2.4
           ctx.beginPath()
           ctx.moveTo(x0, y0)
           ctx.lineTo(x1, y1)
@@ -205,8 +221,8 @@ export function TarotMagicCanvas({
           m.x = cx + (Math.random() - 0.5) * Math.min(cw, 780)
         }
         const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 3.2 + m.phase))
-        ctx.globalAlpha = twinkle * (isGallery ? 0.45 : 0.82)
-        ctx.fillStyle = palette[m.colorIdx]
+        ctx.globalAlpha = twinkle * (isGallery ? 0.45 : 0.85)
+        ctx.fillStyle = activePalette[m.colorIdx]
         if (m.size > 2.6) {
           drawDiamond(m.x, m.y, m.size)
         } else {

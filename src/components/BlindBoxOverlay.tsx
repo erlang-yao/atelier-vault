@@ -63,8 +63,9 @@ export function BlindBoxOverlay({
           <CelestialAstrolabeSvg
             accentHex="#F5D38A"
             ambientHex={winner.ambientHex}
+            palette={winner.palette}
             theme={theme}
-            size={560}
+            size={620}
             vibrant
           />
         </div>
