@@ -464,6 +464,26 @@ body,
   animation: star-twinkle 3.5s ease-in-out 0.9s infinite;
 }
 
+/* 3D Ring Photon-to-Photo Materialization Flash */
+@keyframes ring-card-materialize {
+  0% {
+    opacity: 0;
+    filter: brightness(3.2) saturate(1.5);
+  }
+  26% {
+    opacity: 1;
+    filter: brightness(2.35) saturate(1.28);
+  }
+  100% {
+    opacity: 1;
+    filter: brightness(1) saturate(1);
+  }
+}
+
+.ring-card-materialize {
+  animation: ring-card-materialize 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* Custom sleek thin scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
