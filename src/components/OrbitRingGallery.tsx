@@ -67,16 +67,16 @@ function quadBezier(p0: number, p1: number, p2: number, t: number): number {
 }
 
 /**
- * Symmetrical center-out crown wave delay:
- * Front-facing center cards ignite first, then left & right wings unfurl in stereo symmetry
- * (never left-half-then-right-half!), with middle tier leading top & bottom tiers by 95ms.
+ * Symmetrical center-out rising wave from the bottom magic array:
+ * Bottom tier ignites first, then middle & top rise in waves, while left & right wings
+ * always bloom in stereo symmetry (never left-half-then-right-half!).
  */
 function getSymmetricLaunchDelay(entry: RingEntry): number {
   const norm = ((entry.angleDeg % 360) + 360) % 360
   const frontDist = Math.min(norm, 360 - norm) // 0 deg = dead center front, 180 deg = back
-  const tierDelay = entry.tier === 0 ? 0 : 95
-  const microJitter = (entry.globalIdx * 17) % 42
-  return Math.round((frontDist / 180) * 460 + tierDelay + microJitter)
+  const tierDelay = entry.tier === 1 ? 0 : entry.tier === 0 ? 75 : 150
+  const microJitter = (entry.globalIdx * 17) % 38
+  return Math.round((frontDist / 180) * 420 + tierDelay + microJitter)
 }
 
 /**
@@ -280,47 +280,50 @@ export function OrbitRingGallery({
       }
     }
 
-    // Pre-allocate ONE reusable central star-core nova radial gradient + anamorphic flare gradient (0 allocs/frame!)
+    // Pre-allocate ONE reusable bottom magic-array aura gradient + horizon flare (0 allocs/frame!)
     const cx = cw * 0.5
     const cy = ch * 0.5
-    const coreRadius = Math.min(cw, ch) * 0.44
-    const coreGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, coreRadius)
-    coreGrad.addColorStop(0, 'rgba(255, 252, 232, 0.92)')
-    coreGrad.addColorStop(0.22, 'rgba(255, 224, 145, 0.55)')
-    coreGrad.addColorStop(0.5, 'rgba(104, 232, 255, 0.28)')
-    coreGrad.addColorStop(0.78, 'rgba(196, 128, 255, 0.12)')
+    const floorCy = ch * 0.87
+    const floorRx = Math.min(cw * 0.34, 320)
+    const floorRy = Math.min(ch * 0.085, 52)
+
+    const coreRadius = Math.min(cw * 0.44, 380)
+    const coreGrad = ctx.createRadialGradient(cx, floorCy, 6, cx, floorCy, coreRadius)
+    coreGrad.addColorStop(0, 'rgba(255, 252, 228, 0.88)')
+    coreGrad.addColorStop(0.28, 'rgba(255, 220, 138, 0.48)')
+    coreGrad.addColorStop(0.58, 'rgba(104, 232, 255, 0.24)')
     coreGrad.addColorStop(1, 'rgba(0,0,0,0)')
 
-    const flareW = Math.min(cw * 0.88, 920)
-    const flareGrad = ctx.createLinearGradient(cx - flareW * 0.5, cy, cx + flareW * 0.5, cy)
+    const flareW = Math.min(cw * 0.82, 820)
+    const flareGrad = ctx.createLinearGradient(cx - flareW * 0.5, floorCy, cx + flareW * 0.5, floorCy)
     flareGrad.addColorStop(0, 'rgba(0,0,0,0)')
-    flareGrad.addColorStop(0.28, 'rgba(108, 240, 255, 0.55)')
-    flareGrad.addColorStop(0.5, 'rgba(255, 252, 235, 0.95)')
-    flareGrad.addColorStop(0.72, 'rgba(255, 212, 132, 0.55)')
+    flareGrad.addColorStop(0.28, 'rgba(108, 240, 255, 0.52)')
+    flareGrad.addColorStop(0.5, 'rgba(255, 252, 235, 0.92)')
+    flareGrad.addColorStop(0.72, 'rgba(255, 212, 132, 0.52)')
     flareGrad.addColorStop(1, 'rgba(0,0,0,0)')
 
     const rainbowAccents = ['#FFE499', '#6CF4FF', '#D68CFF', '#FF8CC6', '#72F5BA']
 
-    // Symmetrical center-core vortex explosion: meteors spiral outward simultaneously to left & right wings!
+    // Luminous light-orbs launch around the bottom magic array perimeter and spiral symmetrically upward!
     const comets: CometParticle[] = entries.map((entry, idx) => {
       const rad = (entry.angleDeg * Math.PI) / 180
+      const startX = cx + Math.sin(rad) * floorRx
+      const startY = floorCy - Math.cos(rad) * floorRy
       const endX = cx + Math.sin(rad) * Math.min(cw * 0.45, 500)
       const endY = cy + entry.yOffset * 0.88 - Math.cos(rad) * 36
-      const dx = endX - cx
-      const dy = endY - cy
-      const swirlSign = entry.tier === 0 ? 1 : -1
-      // Perpendicular swirl control point so every meteor spirals radially outward from the center core
-      const ctrlX = cx + dx * 0.45 - dy * 0.42 * swirlSign
-      const ctrlY = cy + dy * 0.45 + dx * 0.34 * swirlSign
+      const swirlDir = entry.tier === 0 ? -1 : 1
+      const swirlOffset = Math.cos(rad) * 95 * swirlDir + Math.sin(rad) * 65
+      const ctrlX = (startX + endX) * 0.5 + swirlOffset
+      const ctrlY = (startY + endY) * 0.5 - 70 - (idx % 4) * 26
       return {
-        startX: cx,
-        startY: cy,
+        startX,
+        startY,
         ctrlX,
         ctrlY,
         endX,
         endY,
         delay: getSymmetricLaunchDelay(entry),
-        duration: 640 + (idx % 4) * 45,
+        duration: 660 + (idx % 4) * 45,
         color: entry.item.ambientHex,
         secondaryColor: rainbowAccents[idx % rainbowAccents.length],
         landed: false,
@@ -348,29 +351,37 @@ export function OrbitRingGallery({
       ctx.clearRect(0, 0, cw, ch)
       ctx.globalCompositeOperation = isGallery ? 'source-over' : 'lighter'
 
-      // 1. Central Star-Core Nova + Anamorphic Cinema Flare Burst (0..920ms)
-      if (elapsed < 920) {
-        const p = elapsed / 920
+      // 1. Glowing Bottom Magic Array Ignition + Expanding Summoning Rings (0..1150ms)
+      if (elapsed < 1150) {
+        const p = elapsed / 1150
         const fade = (1 - p) * (1 - p)
-        ctx.globalAlpha = fade * (isGallery ? 0.45 : 0.92)
+        ctx.globalAlpha = fade * (isGallery ? 0.42 : 0.88)
         ctx.fillStyle = coreGrad
-        ctx.beginPath()
-        ctx.arc(cx, cy, coreRadius, 0, Math.PI * 2)
-        ctx.fill()
+        ctx.fillRect(0, ch * 0.45, cw, ch * 0.55)
 
-        // Cinema horizontal anamorphic star-flare slicing across the center
-        const streakScale = 0.25 + easeOutExpo(Math.min(1, elapsed / 420)) * 0.75
+        // Horizontal golden-cyan magic array horizon glint
+        const streakScale = 0.3 + easeOutExpo(Math.min(1, elapsed / 480)) * 0.7
         const curW = flareW * streakScale
-        ctx.globalAlpha = fade * (isGallery ? 0.35 : 0.85)
+        ctx.globalAlpha = fade * (isGallery ? 0.32 : 0.78)
         ctx.fillStyle = flareGrad
-        ctx.fillRect(cx - curW * 0.5, cy - 2, curW, 4)
-        ctx.globalAlpha = fade * (isGallery ? 0.16 : 0.34)
-        ctx.fillRect(cx - curW * 0.42, cy - 11, curW * 0.84, 22)
+        ctx.fillRect(cx - curW * 0.5, floorCy - 2, curW, 4)
 
-        // Bright 4-point diamond starburst right at the vortex heart
-        ctx.globalAlpha = fade * (isGallery ? 0.55 : 0.98)
-        ctx.fillStyle = '#FFFDF4'
-        drawStar(cx, cy, 10 + (1 - p) * 18)
+        // Twin elliptical rune rings expanding directly off the bottom floor magic array
+        const sealR1 = floorRx * (0.42 + easeOutExpo(Math.min(1, elapsed / 760)) * 0.72)
+        ctx.strokeStyle = '#FFE499'
+        ctx.globalAlpha = fade * (isGallery ? 0.5 : 0.88)
+        ctx.lineWidth = 2.4
+        ctx.beginPath()
+        ctx.ellipse(cx, floorCy, sealR1, sealR1 * 0.2, 0, 0, Math.PI * 2)
+        ctx.stroke()
+
+        const sealR2 = floorRx * (0.28 + easeOutExpo(Math.min(1, elapsed / 920)) * 0.88)
+        ctx.strokeStyle = '#6CF0FF'
+        ctx.globalAlpha = fade * (isGallery ? 0.35 : 0.72)
+        ctx.lineWidth = 1.6
+        ctx.beginPath()
+        ctx.ellipse(cx, floorCy, sealR2, sealR2 * 0.2, 0, 0, Math.PI * 2)
+        ctx.stroke()
       }
 
       // 2. Triple-Layer Luminous Plasma Comet Ribbons + Wake Sparks
@@ -461,12 +472,21 @@ export function OrbitRingGallery({
           }
           ctx.stroke()
 
-          // Radiant Starburst Comet Head Flare
+          // Luminous Glowing Light-Orb Head (bright colored halo + incandescent white-gold star core!)
           if (localT <= 1.04) {
-            const headAlpha = Math.max(0, 1 - Math.max(0, localT - 0.82) * 4.5)
-            ctx.globalAlpha = headAlpha * (isGallery ? 0.72 : 1)
-            ctx.fillStyle = '#FFFDF2'
-            drawStar(last.x, last.y, 4.4)
+            const headAlpha = Math.max(0, 1 - Math.max(0, localT - 0.84) * 5)
+            ctx.globalAlpha = headAlpha * (isGallery ? 0.42 : 0.72)
+            ctx.fillStyle = c.color
+            ctx.beginPath()
+            ctx.arc(last.x, last.y, 9.5, 0, Math.PI * 2)
+            ctx.fill()
+
+            ctx.globalAlpha = headAlpha * (isGallery ? 0.85 : 1)
+            ctx.fillStyle = '#FFFDF5'
+            ctx.beginPath()
+            ctx.arc(last.x, last.y, 3.8, 0, Math.PI * 2)
+            ctx.fill()
+            drawStar(last.x, last.y, 5.4)
           }
         }
       }
@@ -636,11 +656,10 @@ export function OrbitRingGallery({
       const isPrep = entrancePhase === 'prep'
       const isFlying = entrancePhase === 'flying'
 
-      // Coiled 3D Galaxy Vortex Unwind: counter-twisted core bursts radially & symmetrically outward to left + right wings!
-      const vortexSwirl = entry.tier === 0 ? 115 : -115
-      const startPitch = entry.tier * -26
+      // Symmetrical Rising Unfurl straight out of the bottom magic array ring (pure GPU 4-transform interpolation!)
+      const riseSwirl = entry.tier === 0 ? 64 : -64
       const transformStr = isPrep
-        ? `rotateY(${(entry.angleDeg + vortexSwirl).toFixed(1)}deg) translate3d(0, ${(entry.yOffset * 0.22).toFixed(0)}px, 48px) rotateX(${startPitch}deg) scale(0.14)`
+        ? `rotateY(${(entry.angleDeg + riseSwirl).toFixed(1)}deg) translate3d(0, 295px, ${(entry.radius * 0.46).toFixed(0)}px) rotateX(54deg) scale(0.14)`
         : `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) rotateX(0deg) scale(${isHovered ? 1.13 : 1})`
 
       return (
