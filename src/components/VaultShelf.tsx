@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { SeedDeck, VaultItem, VaultTheme } from '../types/vault'
 import { vaultAudio } from '../utils/vaultAudio'
 import {
@@ -131,6 +131,22 @@ export function VaultShelf({
   const [hoveredDeckId, setHoveredDeckId] = useState<string | null>(null)
   const [draggingDeckId, setDraggingDeckId] = useState<string | null>(null)
   const [dragTargetDeckId, setDragTargetDeckId] = useState<string | null>(null)
+  const [colsPerRow, setColsPerRow] = useState<1 | 2 | 3>(() => {
+    if (typeof window === 'undefined') return 3
+    if (window.innerWidth >= 1024) return 3
+    if (window.innerWidth >= 640) return 2
+    return 1
+  })
+
+  useEffect(() => {
+    const updateCols = () => {
+      const w = window.innerWidth
+      setColsPerRow(w >= 1024 ? 3 : w >= 640 ? 2 : 1)
+    }
+    updateCols()
+    window.addEventListener('resize', updateCols)
+    return () => window.removeEventListener('resize', updateCols)
+  }, [])
 
   const colorMatches = useMemo(() => {
     if (!selectedColorHex) return []
@@ -148,7 +164,7 @@ export function VaultShelf({
     return true
   })
 
-  // Build 3-column physical shelf rows, filling any trailing empty slot on the last row with Today's Featured Card!
+  // Build responsive physical shelf rows matching exact live grid columns (1/2/3), so NO row ever leaves an orphan gap!
   const { rows, dailyPlacedOnShelf } = useMemo(() => {
     const baseSlots: ShelfSlot[] = [
       ...visibleDecks.map((deck) => ({ type: 'deck' as const, deck })),
@@ -156,13 +172,11 @@ export function VaultShelf({
     ]
 
     let placedDaily = false
-    if (filter === 'all' && dailyPick && baseSlots.length > 0) {
-      const remainder = baseSlots.length % 3
-      if (remainder === 1) {
-        baseSlots.push({ type: 'daily', span: 2, pick: dailyPick })
-        placedDaily = true
-      } else if (remainder === 2) {
-        baseSlots.push({ type: 'daily', span: 1, pick: dailyPick })
+    if (filter === 'all' && dailyPick && baseSlots.length > 0 && colsPerRow > 1) {
+      const remainder = baseSlots.length % colsPerRow
+      if (remainder !== 0) {
+        const missing = (colsPerRow - remainder) as 1 | 2
+        baseSlots.push({ type: 'daily', span: missing, pick: dailyPick })
         placedDaily = true
       }
     }
@@ -172,7 +186,7 @@ export function VaultShelf({
     let usedCols = 0
     for (const s of baseSlots) {
       const colSpan = s.type === 'daily' ? s.span : 1
-      if (usedCols + colSpan > 3) {
+      if (usedCols + colSpan > colsPerRow) {
         grouped.push(currRow)
         currRow = []
         usedCols = 0
@@ -182,7 +196,7 @@ export function VaultShelf({
     }
     if (currRow.length > 0) grouped.push(currRow)
     return { rows: grouped, dailyPlacedOnShelf: placedDaily }
-  }, [visibleDecks, filter, isCurator, dailyPick])
+  }, [visibleDecks, filter, isCurator, dailyPick, colsPerRow])
 
   const ink = isGallery ? 'text-[#141312]' : 'text-[#F6F0E6]'
   const bodyInk = isGallery ? 'text-[#2B2825]/76' : 'text-[#E9DEC9]/74'
@@ -502,7 +516,15 @@ export function VaultShelf({
                   />
                 )}
 
-                <div className="grid grid-cols-1 gap-8 px-2 sm:grid-cols-2 lg:grid-cols-3 lg:px-6">
+                <div
+                  className={`grid gap-8 px-2 lg:px-6 ${
+                    colsPerRow === 3
+                      ? 'grid-cols-3'
+                      : colsPerRow === 2
+                        ? 'grid-cols-2'
+                        : 'grid-cols-1'
+                  }`}
+                >
                   {row.map((slot) => {
                     /* -------- CREATE CUSTOM DECK SLOT (Curator Mode) -------- */
                     if (slot.type === 'create') {
@@ -737,9 +759,10 @@ export function VaultShelf({
                           if (dragTargetDeckId === deck.id) setDragTargetDeckId(null)
                         }}
                         onDrop={(e) => {
-                          if (!isCurator || !draggingDeckId || draggingDeckId === deck.id) return
+                          const src =
+                            draggingDeckId || e.dataTransfer.getData('application/x-atelier-deck')
+                          if (!isCurator || !src || src === deck.id) return
                           e.preventDefault()
-                          const src = draggingDeckId
                           setDraggingDeckId(null)
                           setDragTargetDeckId(null)
                           vaultAudio.playSlipcaseSlide()
@@ -933,7 +956,9 @@ export function VaultShelf({
                               onOpenDeck(deck.id, 0)
                             }
                           }}
-                          className={`relative z-20 flex h-[196px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] p-5 text-left transition-all duration-300 group-hover:-translate-y-1 ${
+                          className={`relative z-20 flex h-[196px] flex-col justify-between overflow-hidden rounded-[18px] p-5 text-left transition-all duration-300 group-hover:-translate-y-1 ${
+                            isCurator ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                          } ${
                             isGallery ? 'slipcase-gallery' : 'slipcase-nocturne'
                           } ${
                             isDragTarget
