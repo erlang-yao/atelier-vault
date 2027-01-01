@@ -154,14 +154,14 @@ export function CollectorLightbox({
       if (e.key === ' ' || e.key.toLowerCase() === 'f') {
         e.preventDefault()
         triggerFlip()
-      } else if (e.key === 'ArrowRight' && index < items.length - 1) {
+      } else if (e.key === 'ArrowRight' && items.length > 1) {
         e.preventDefault()
         vaultAudio.playCrateFlip()
-        onChangeIndex(index + 1)
-      } else if (e.key === 'ArrowLeft' && index > 0) {
+        onChangeIndex((index + 1) % items.length)
+      } else if (e.key === 'ArrowLeft' && items.length > 1) {
         e.preventDefault()
         vaultAudio.playCrateFlip()
-        onChangeIndex(index - 1)
+        onChangeIndex((index - 1 + items.length) % items.length)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -393,11 +393,14 @@ export function CollectorLightbox({
         className="relative flex flex-1 items-center justify-center py-4"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Prev / Next Navigation Arrows (hidden on mobile card-back so they never overlap text borders) */}
+        {/* Prev / Next Navigation Arrows (endless circular wrap; hidden on mobile card-back) */}
         <button
           type="button"
-          disabled={index <= 0}
-          onClick={() => onChangeIndex(index - 1)}
+          disabled={items.length <= 1}
+          onClick={() => {
+            vaultAudio.playCrateFlip()
+            onChangeIndex((index - 1 + items.length) % items.length)
+          }}
           aria-label="上一张"
           className={`fixed left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-8 sm:h-11 sm:w-11 ${
             flipped && liteMode ? 'hidden' : ''
@@ -405,7 +408,7 @@ export function CollectorLightbox({
             isGallery
               ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
               : 'border-white/16 bg-black/68 text-[#F3ECE1]'
-          } ${index <= 0 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
+          } ${items.length <= 1 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
         >
           <Icon size={18}>
             <polyline points="15 18 9 12 15 6" />
@@ -414,8 +417,11 @@ export function CollectorLightbox({
 
         <button
           type="button"
-          disabled={index >= items.length - 1}
-          onClick={() => onChangeIndex(index + 1)}
+          disabled={items.length <= 1}
+          onClick={() => {
+            vaultAudio.playCrateFlip()
+            onChangeIndex((index + 1) % items.length)
+          }}
           aria-label="下一张"
           className={`fixed right-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-8 sm:h-11 sm:w-11 ${
             flipped && liteMode ? 'hidden' : ''
@@ -423,7 +429,7 @@ export function CollectorLightbox({
             isGallery
               ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
               : 'border-white/16 bg-black/68 text-[#F3ECE1]'
-          } ${index >= items.length - 1 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
+          } ${items.length <= 1 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
         >
           <Icon size={18}>
             <polyline points="9 18 15 12 9 6" />

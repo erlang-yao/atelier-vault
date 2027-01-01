@@ -77,14 +77,14 @@ export function CrateTray({
 
   const stepIndex = (delta: number) => {
     if (items.length <= 1) return
-    const next = Math.max(0, Math.min(items.length - 1, safeIndex + delta))
+    const next = (safeIndex + delta + items.length) % items.length
     if (next !== safeIndex) {
       vaultAudio.playCrateFlip()
       onChangeActiveIndex(next)
     }
   }
 
-  // Non-passive wheel listener on the 3D Crate & Tarot Astrolabe stages so mouse wheel flips cards smoothly
+  // Non-passive wheel listener on the 3D Crate & Tarot Astrolabe stages so mouse wheel loops endlessly
   useEffect(() => {
     const el = crateStageRef.current
     if (!el || (viewMode !== 'crate' && viewMode !== 'tarot') || items.length <= 1) return
@@ -95,7 +95,7 @@ export function CrateTray({
       const now = performance.now()
       if (now - wheelLockRef.current < 165) return
       wheelLockRef.current = now
-      const next = Math.max(0, Math.min(items.length - 1, safeIndex + (dominant > 0 ? 1 : -1)))
+      const next = (safeIndex + (dominant > 0 ? 1 : -1) + items.length) % items.length
       if (next !== safeIndex) {
         vaultAudio.playCrateFlip()
         onChangeActiveIndex(next)
@@ -105,16 +105,14 @@ export function CrateTray({
     return () => el.removeEventListener('wheel', onNativeWheel)
   }, [viewMode, items.length, safeIndex, onChangeActiveIndex])
 
-  // Silently preload adjacent full-res artworks so Tarot/Crate switching paints in 0ms with zero flash
+  // Silently preload circularly adjacent full-res artworks so wrap-around switching paints in 0ms
   useEffect(() => {
     if (items.length <= 1) return
     const offsets = liteMode ? [-1, 1] : [-2, -1, 1, 2]
     for (const off of offsets) {
-      const idx = safeIndex + off
-      if (idx >= 0 && idx < items.length) {
-        const img = new Image()
-        img.src = items[idx].imageUrl
-      }
+      const idx = (safeIndex + off + items.length) % items.length
+      const img = new Image()
+      img.src = items[idx].imageUrl
     }
   }, [items, safeIndex, liteMode])
 
@@ -397,14 +395,14 @@ export function CrateTray({
             className="relative flex h-[480px] w-full items-center justify-center overflow-hidden sm:h-[520px]"
             style={{ perspective: '1650px' }}
           >
-            {/* Left / Right Subtle Step Buttons */}
+            {/* Left / Right Subtle Step Buttons (endless circular wrap!) */}
             <button
               type="button"
-              disabled={safeIndex <= 0}
+              disabled={items.length <= 1}
               onClick={() => stepIndex(-1)}
               aria-label="上一张"
               className={`absolute left-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-4 ${pillSurface} ${
-                safeIndex <= 0 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -414,11 +412,11 @@ export function CrateTray({
 
             <button
               type="button"
-              disabled={safeIndex >= items.length - 1}
+              disabled={items.length <= 1}
               onClick={() => stepIndex(1)}
               aria-label="下一张"
               className={`absolute right-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-4 ${pillSurface} ${
-                safeIndex >= items.length - 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -426,15 +424,22 @@ export function CrateTray({
               </Icon>
             </button>
 
-            {/* 3D Cascading Tarot / Vinyl Crate Fan */}
+            {/* 3D Endless Circular Cascading Tarot / Vinyl Crate Fan */}
             <div
               className="relative flex h-full w-full items-center justify-center"
               style={{ transformStyle: 'preserve-3d' }}
             >
               {items.map((item, idx) => {
-                const offset = idx - safeIndex
+                let offset = idx - safeIndex
+                const maxVisibleOff =
+                  items.length <= 2 ? 1 : Math.min(3, Math.floor((items.length - 1) / 2))
+                if (items.length >= 3) {
+                  const half = items.length / 2
+                  if (offset > half) offset -= items.length
+                  if (offset < -half) offset += items.length
+                }
                 const absOff = Math.abs(offset)
-                if (absOff > 3) return null
+                if (absOff > maxVisibleOff) return null
 
                 const isCenter = offset === 0
                 const isLand = item.width > item.height * 1.15
@@ -790,14 +795,14 @@ export function CrateTray({
 
           {/* Upper Stage: Color-Matched Magic Array + Tilted 3D Floor Ring (Desktop) + Elevated Hero Card */}
           <div className="relative flex h-[356px] w-full items-center justify-center sm:h-[420px]">
-            {/* Left / Right Subtle Step Buttons */}
+            {/* Left / Right Subtle Step Buttons (endless circular wrap!) */}
             <button
               type="button"
-              disabled={safeIndex <= 0}
+              disabled={items.length <= 1}
               onClick={() => stepIndex(-1)}
               aria-label="上一张"
               className={`absolute left-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-4 ${pillSurface} ${
-                safeIndex <= 0 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -807,11 +812,11 @@ export function CrateTray({
 
             <button
               type="button"
-              disabled={safeIndex >= items.length - 1}
+              disabled={items.length <= 1}
               onClick={() => stepIndex(1)}
               aria-label="下一张"
               className={`absolute right-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-4 ${pillSurface} ${
-                safeIndex >= items.length - 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -956,20 +961,20 @@ export function CrateTray({
             })()}
           </div>
 
-          {/* Lower Stage: Sweeping Curved Gilded Tarot Fan Hand (compact 7-card spread on mobile to fit 390px cleanly) */}
+          {/* Lower Stage: Endless Circular Curved Gilded Tarot Fan Hand */}
           <div className="relative -mt-2 flex h-[182px] w-full max-w-[1040px] items-end justify-center overflow-visible sm:h-[238px]">
             {(() => {
               const maxFan = liteMode ? 7 : 13
-              const half = Math.floor(maxFan / 2)
-              let start = Math.max(0, safeIndex - half)
-              const end = Math.min(items.length, start + maxFan)
-              start = Math.max(0, end - maxFan)
-              const fanSlice = items.slice(start, end)
-              const fanMid = (fanSlice.length - 1) / 2
+              const fanCount = Math.min(items.length, maxFan)
+              const half = Math.floor(fanCount / 2)
+              const fanEntries = Array.from({ length: fanCount }, (_, localIdx) => {
+                const rel = localIdx - half
+                const realIdx = (safeIndex + rel + items.length) % items.length
+                return { card: items[realIdx], realIdx, localIdx, rel }
+              })
+              const fanSlice = fanEntries
 
-              return fanSlice.map((card, localIdx) => {
-                const realIdx = start + localIdx
-                const rel = localIdx - fanMid
+              return fanSlice.map(({ card, realIdx, localIdx, rel }) => {
                 const isSelected = realIdx === safeIndex
                 const isHov = hoveredTarotIdx === realIdx
 
