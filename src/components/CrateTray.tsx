@@ -185,7 +185,7 @@ export function CrateTray({
 
   return (
     <section
-      className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 pt-2 pb-12 sm:px-10"
+      className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 pt-2 pb-12 sm:px-10"
       onDragOver={(e) => {
         if (!isCurator || !isExternalFileDrag(e)) return
         e.preventDefault()
@@ -389,7 +389,7 @@ export function CrateTray({
         /* -------------------------------------------------------------------
          * MODE A: 3D Record-Crate / Tarot Flipping Tray (抽拉翻阅槽)
          * ----------------------------------------------------------------- */
-        <div className="flex flex-1 flex-col items-center justify-between">
+        <div className="flex w-full min-w-0 flex-1 flex-col items-center justify-between">
           <div
             ref={crateStageRef}
             onPointerDown={handleStagePointerDown}
@@ -490,8 +490,8 @@ export function CrateTray({
 
           {/* Active Card Quick Strip + Color Palette Dots + Hint */}
           {activeItem && (
-            <div className="mt-1 flex flex-col items-center gap-3">
-              <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-1 flex w-full max-w-full flex-col items-center gap-3 overflow-hidden">
+              <div className="flex w-full max-w-full flex-wrap items-center justify-center gap-x-2.5 gap-y-2 px-1">
                 <div className="flex items-center gap-1.5">
                   {activeItem.palette.map((hex, i) => (
                     <span
@@ -651,7 +651,7 @@ export function CrateTray({
               </div>
 
               {/* Tactile Filmstrip Thumbnail Scrubber (Draggable to Reorder in Curator Mode) */}
-              <div className="flex max-w-full items-center gap-2 overflow-x-auto px-4 py-1.5">
+              <div className="flex w-full max-w-full items-center justify-start gap-2 overflow-x-auto px-2 py-1.5 sm:justify-center sm:px-4">
                 {items.map((it, idx) => {
                   const active = idx === safeIndex
                   const isTarget =
@@ -735,7 +735,7 @@ export function CrateTray({
                 })}
               </div>
 
-              <p className={`font-mono-tech text-[10px] tracking-[0.14em] uppercase ${muted}`}>
+              <p className={`font-mono-tech max-w-full px-2 text-center text-[10px] leading-relaxed tracking-[0.12em] uppercase ${muted}`}>
                 {isCurator
                   ? '滚轮 / 拖拽翻牌 · 拖拽胶片缩略图或点前移/后移排序 · 切平铺展墙可整墙拖拽'
                   : '滚轮 / 左右拖拽 / 方向键翻牌 · 点击中央卡片打开典藏灯箱'}
@@ -786,8 +786,8 @@ export function CrateTray({
             />
           )}
 
-          {/* Upper Stage: 640px Color-Matched Magic Array + Tilted 3D Floor Ring + Elevated Hero Card */}
-          <div className="relative flex h-[395px] w-full items-center justify-center sm:h-[420px]">
+          {/* Upper Stage: Color-Matched Magic Array + Tilted 3D Floor Ring (Desktop) + Elevated Hero Card */}
+          <div className="relative flex h-[356px] w-full items-center justify-center sm:h-[420px]">
             {/* Left / Right Subtle Step Buttons */}
             <button
               type="button"
@@ -875,7 +875,7 @@ export function CrateTray({
                   }}
                 />
 
-                {/* Primary 640px Vertical Mythic Magic Array */}
+                {/* Primary Vertical Mythic Magic Array (scaled cleanly on mobile so it never collides with toolbar) */}
                 <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
                   <CelestialAstrolabeSvg
                     accentHex={deck.accent}
@@ -883,7 +883,7 @@ export function CrateTray({
                     palette={activeItem.palette}
                     archetype={activeArrayMeta.id}
                     theme={theme}
-                    size={640}
+                    size={liteMode ? 356 : 640}
                     vibrant
                     liteMode={liteMode}
                   />
@@ -946,11 +946,10 @@ export function CrateTray({
             )}
           </div>
 
-          {/* Lower Stage: Sweeping Curved Gilded Tarot Fan Hand */}
-          <div className="relative -mt-2 flex h-[238px] w-full max-w-[1040px] items-end justify-center overflow-visible">
+          {/* Lower Stage: Sweeping Curved Gilded Tarot Fan Hand (compact 7-card spread on mobile to fit 390px cleanly) */}
+          <div className="relative -mt-2 flex h-[182px] w-full max-w-[1040px] items-end justify-center overflow-visible sm:h-[238px]">
             {(() => {
-              // Show up to 13 cards centered around safeIndex so large decks stay ultra-graceful
-              const maxFan = 13
+              const maxFan = liteMode ? 7 : 13
               const half = Math.floor(maxFan / 2)
               let start = Math.max(0, safeIndex - half)
               const end = Math.min(items.length, start + maxFan)
@@ -964,13 +963,21 @@ export function CrateTray({
                 const isSelected = realIdx === safeIndex
                 const isHov = hoveredTarotIdx === realIdx
 
-                // Graceful tarot arc curvature keeping outer cards cleanly above helper text
-                const spreadStep = fanSlice.length <= 7 ? 76 : fanSlice.length <= 10 ? 64 : 54
+                // Graceful tarot arc curvature keeping outer cards cleanly inside mobile 390px & desktop frame
+                const spreadStep = liteMode
+                  ? 38
+                  : fanSlice.length <= 7
+                    ? 76
+                    : fanSlice.length <= 10
+                      ? 64
+                      : 54
                 const tx = rel * spreadStep
-                const arcDrop = rel * rel * (fanSlice.length <= 7 ? 4.4 : 2.15)
-                const rot = rel * (fanSlice.length <= 7 ? 6.4 : 4.2)
-                const liftY = isSelected ? -24 : isHov ? -16 : 0
+                const arcDrop = rel * rel * (liteMode ? 3.2 : fanSlice.length <= 7 ? 4.4 : 2.15)
+                const rot = rel * (liteMode ? 6.2 : fanSlice.length <= 7 ? 6.4 : 4.2)
+                const liftY = isSelected ? (liteMode ? -18 : -24) : isHov ? -16 : 0
                 const sc = isSelected ? 1.07 : isHov ? 1.04 : 0.96
+                const fanW = liteMode ? 84 : 118
+                const fanH = liteMode ? 114 : 158
 
                 return (
                   <button
@@ -994,9 +1001,9 @@ export function CrateTray({
                     title={isSelected ? `再次点击放大：${card.title}` : `抽起：${card.title}`}
                     style={{
                       left: '50%',
-                      bottom: '44px',
-                      width: '118px',
-                      height: '158px',
+                      bottom: liteMode ? '34px' : '44px',
+                      width: `${fanW}px`,
+                      height: `${fanH}px`,
                       zIndex: isSelected ? 30 : isHov ? 25 : 10 + Math.round(10 - Math.abs(rel)),
                       transform: `translate3d(calc(-50% + ${tx}px), ${arcDrop + liftY}px, 0) rotate(${rot}deg) scale(${sc})`,
                       transition:

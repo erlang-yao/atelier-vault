@@ -154,6 +154,17 @@ export default function App() {
     }
   }, [hydrateCustomItems])
 
+  useEffect(() => {
+    const bg = theme === 'gallery' ? '#F6F5F0' : '#0E0C0A'
+    const fg = theme === 'gallery' ? '#141312' : '#F3ECE1'
+    document.documentElement.style.backgroundColor = bg
+    document.documentElement.style.color = fg
+    document.body.style.backgroundColor = bg
+    document.body.style.color = fg
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', bg)
+  }, [theme])
+
   const handleToggleTheme = () => {
     setTheme((prev) => {
       const next: VaultTheme = prev === 'nocturne' ? 'gallery' : 'nocturne'
@@ -733,7 +744,7 @@ export default function App() {
 
   return (
     <div
-      className={`relative isolate flex min-h-screen flex-col transition-colors duration-500 ${
+      className={`relative isolate flex min-h-screen flex-col transition-colors duration-200 ${
         isGallery ? 'gallery-white-wall text-[#141312]' : 'bg-[#0E0C0A] text-[#F3ECE1]'
       }`}
     >
@@ -754,10 +765,10 @@ export default function App() {
 
       {/* Top Museum Navigation Header */}
       <header
-        className={`sticky top-0 z-30 w-full border-b backdrop-blur-md transition-colors duration-500 ${
+        className={`sticky top-0 z-30 w-full border-b backdrop-blur-md transition-colors duration-200 ${
           isGallery
-            ? 'border-[#141312]/8 bg-[#F6F5F0]/86'
-            : 'border-white/5 bg-[#0E0C0A]/78'
+            ? 'border-[#141312]/10 bg-[#F6F5F0]/96 text-[#141312]'
+            : 'border-white/5 bg-[#0E0C0A]/86 text-[#F3ECE1]'
         }`}
       >
         <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-10 sm:py-3.5">
@@ -824,7 +835,9 @@ export default function App() {
                         ? isGallery
                           ? 'bg-[#141312] text-[#F9F8F4] font-medium'
                           : 'bg-[#DFBD82] text-[#14100C] font-medium'
-                        : 'opacity-72 hover:opacity-100'
+                        : isGallery
+                          ? 'text-[#141312]/78 hover:text-[#141312]'
+                          : 'text-[#F3ECE1]/72 hover:text-[#F3ECE1]'
                     }`}
                   >
                     {tab.label}

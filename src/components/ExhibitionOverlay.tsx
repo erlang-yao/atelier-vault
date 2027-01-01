@@ -165,9 +165,9 @@ export function ExhibitionOverlay({
         </div>
       </div>
 
-      {/* Bottom-Left Subtle Museum Plaque */}
+      {/* Bottom-Left Subtle Museum Plaque (sits cleanly above mobile playback pill) */}
       <div
-        className={`pointer-events-none fixed bottom-7 left-7 z-20 transition-opacity duration-500 ${
+        className={`pointer-events-none fixed bottom-20 left-4 z-20 transition-opacity duration-500 sm:bottom-7 sm:left-7 ${
           showHud ? 'opacity-95' : 'opacity-45'
         }`}
       >
@@ -181,33 +181,33 @@ export function ExhibitionOverlay({
             {String(entries.length).padStart(2, '0')}
           </span>
         </div>
-        <h3 className="font-editorial mt-1 text-[22px] font-medium tracking-[0.07em] text-[#F8F3EA] drop-shadow">
+        <h3 className="font-editorial mt-1 text-[19px] font-medium tracking-[0.07em] text-[#F8F3EA] drop-shadow sm:text-[22px]">
           {current.item.title}
         </h3>
       </div>
 
       {/* Auto-Hiding Top & Bottom Controls */}
       <div
-        className={`fixed inset-x-0 top-0 z-30 flex items-center justify-between px-7 py-5 transition-opacity duration-400 ${
+        className={`fixed inset-x-0 top-0 z-30 flex flex-wrap items-center justify-between gap-2 px-3.5 py-3.5 transition-opacity duration-400 sm:px-7 sm:py-5 ${
           showHud ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
-        <div className="flex items-center gap-2.5 rounded-full border border-white/12 bg-black/55 px-3.5 py-1.5 text-[11.5px] backdrop-blur-md">
-          <span className="font-mono-tech tracking-[0.16em] uppercase text-[#DFBD82]">
-            EXHIBITION · 展览模式
+        <div className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-white/12 bg-black/62 px-3 py-1.5 text-[11px] backdrop-blur-md sm:gap-2.5 sm:px-3.5 sm:text-[11.5px]">
+          <span className="font-mono-tech tracking-[0.14em] uppercase text-[#DFBD82]">
+            展览模式
           </span>
-          <span className="opacity-45">·</span>
-          <span className="opacity-70">{paused ? '已暂停' : '缓慢推近轮播中'}</span>
+          <span className="hidden opacity-45 sm:inline">·</span>
+          <span className="hidden opacity-70 sm:inline">{paused ? '已暂停' : '缓慢推近轮播中'}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation()
               toggleFullscreen()
             }}
-            className="flex items-center gap-1.5 rounded-full border border-white/14 bg-black/55 px-3.5 py-1.5 text-[12px] backdrop-blur-md transition hover:bg-white/14"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/14 bg-black/62 px-3 py-1.5 text-[11.5px] backdrop-blur-md transition hover:bg-white/14 sm:gap-1.5 sm:px-3.5 sm:text-[12px]"
           >
             <Icon size={14}>
               <path d="M15 3h6v6" />
@@ -215,7 +215,8 @@ export function ExhibitionOverlay({
               <path d="M21 3l-7 7" />
               <path d="M3 21l7-7" />
             </Icon>
-            <span>{isFullscreen ? '退出全屏' : '浏览器全屏'}</span>
+            <span className="hidden sm:inline">{isFullscreen ? '退出全屏' : '浏览器全屏'}</span>
+            <span className="sm:hidden">{isFullscreen ? '退全屏' : '全屏'}</span>
           </button>
 
           <button
@@ -224,21 +225,22 @@ export function ExhibitionOverlay({
               e.stopPropagation()
               onClose()
             }}
-            className="flex items-center gap-1.5 rounded-full border border-white/16 bg-black/62 px-3.5 py-1.5 text-[12px] backdrop-blur-md transition hover:bg-white/16"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/16 bg-black/68 px-3 py-1.5 text-[11.5px] backdrop-blur-md transition hover:bg-white/16 sm:gap-1.5 sm:px-3.5 sm:text-[12px]"
           >
             <Icon size={14}>
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </Icon>
-            <span>退出展览 (Esc)</span>
+            <span className="hidden sm:inline">退出展览 (Esc)</span>
+            <span className="sm:hidden">退出</span>
           </button>
         </div>
       </div>
 
-      {/* Bottom-Right Playback Controls */}
+      {/* Bottom Playback Controls (centered on mobile so zero overlap with bottom-left caption) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`fixed right-7 bottom-7 z-30 flex items-center gap-1.5 rounded-full border border-white/14 bg-black/62 px-2.5 py-1.5 backdrop-blur-xl transition-opacity duration-400 ${
+        className={`fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/14 bg-black/68 px-2.5 py-1.5 backdrop-blur-xl transition-opacity duration-400 sm:right-7 sm:bottom-7 sm:left-auto sm:translate-x-0 ${
           showHud ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >

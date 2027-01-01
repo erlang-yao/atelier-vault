@@ -393,13 +393,15 @@ export function CollectorLightbox({
         className="relative flex flex-1 items-center justify-center py-4"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Prev / Next Navigation Arrows */}
+        {/* Prev / Next Navigation Arrows (hidden on mobile card-back so they never overlap text borders) */}
         <button
           type="button"
           disabled={index <= 0}
           onClick={() => onChangeIndex(index - 1)}
           aria-label="上一张"
           className={`fixed left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-8 sm:h-11 sm:w-11 ${
+            flipped && liteMode ? 'hidden' : ''
+          } ${
             isGallery
               ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
               : 'border-white/16 bg-black/68 text-[#F3ECE1]'
@@ -416,6 +418,8 @@ export function CollectorLightbox({
           onClick={() => onChangeIndex(index + 1)}
           aria-label="下一张"
           className={`fixed right-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-8 sm:h-11 sm:w-11 ${
+            flipped && liteMode ? 'hidden' : ''
+          } ${
             isGallery
               ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
               : 'border-white/16 bg-black/68 text-[#F3ECE1]'
