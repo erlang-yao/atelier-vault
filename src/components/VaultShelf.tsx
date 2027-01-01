@@ -925,7 +925,7 @@ export function VaultShelf({
                                     alt={card.title}
                                     loading="eager" decoding="async"
                                     draggable={false}
-                                    className="h-full w-full object-cover"
+                                    className="h-full w-full object-cover object-[50%_22%]"
                                   />
                                   <div
                                     className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/42 to-transparent px-2 pt-5 pb-1.5 transition-opacity duration-200 ${

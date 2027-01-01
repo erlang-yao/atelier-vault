@@ -718,7 +718,7 @@ export function OrbitRingGallery({
             loading="eager"
             decoding="async"
             draggable={false}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover object-[50%_22%]"
           />
           <div
             className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/84 via-black/36 to-transparent px-2.5 pt-6 pb-2 transition-opacity duration-200 ${

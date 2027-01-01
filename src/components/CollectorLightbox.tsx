@@ -430,14 +430,24 @@ export function CollectorLightbox({
           </Icon>
         </button>
 
-        {/* Physical 3D 180-deg Paper-Flex Flip Card Container (Flat safe face-swap on mobile WebKit to prevent blank card culling) */}
+        {/* Physical 3D 180-deg Paper-Flex Flip Card Container — matches exact artwork aspect ratio (0% cropping!) */}
+        {(() => {
+          const ar = item.width / Math.max(1, item.height)
+          const boxStyle = flipped
+            ? {
+                width: isLand ? 'min(640px, 88vw)' : 'min(450px, 88vw)',
+                height: isLand ? 'min(520px, 68vh)' : 'min(610px, 70vh)',
+              }
+            : {
+                width: `min(88vw, ${isLand ? '920px' : '560px'}, calc(68vh * ${ar.toFixed(4)}))`,
+                height: `min(68vh, 660px, calc(88vw / ${ar.toFixed(4)}))`,
+              }
+
+          return (
         <div
           className={`${liteMode ? '' : 'holo-perspective'} ${flipPulsing && !liteMode ? 'flip-arc-pulse' : ''}`}
           onAnimationEnd={() => setFlipPulsing(false)}
-          style={{
-            width: isLand ? 'min(820px, 88vw)' : 'min(450px, 88vw)',
-            height: isLand ? 'min(505px, 60vh)' : 'min(610px, 68vh)',
-          }}
+          style={boxStyle}
         >
           <div className={liteMode ? 'relative h-full w-full' : `flip-inner ${flipped ? 'is-flipped' : ''}`}>
             {/* Mid-Flip Glossy Paper Light Sweep (auto-unmounts after animation) */}
@@ -739,6 +749,8 @@ export function CollectorLightbox({
             </div>
           </div>
         </div>
+          )
+        })()}
       </div>
 
       {/* Bottom Action Dock */}

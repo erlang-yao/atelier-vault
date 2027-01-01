@@ -438,8 +438,11 @@ export function CrateTray({
 
                 const isCenter = offset === 0
                 const isLand = item.width > item.height * 1.15
-                const cardW = isLand ? 560 : 324
-                const cardH = isLand ? 336 : 444
+                const ar = item.width / Math.max(1, item.height)
+                const maxW = isLand ? 540 : 340
+                const maxH = isLand ? 410 : 448
+                const cardW = maxW / maxH > ar ? Math.round(maxH * ar) : maxW
+                const cardH = maxW / maxH > ar ? maxH : Math.round(maxW / ar)
 
                 // Tactile cover-flow spacing
                 const spacing = isLand ? 290 : 210
@@ -453,9 +456,8 @@ export function CrateTray({
                   <div
                     key={item.id}
                     style={{
-                      width: `${cardW}px`,
-                      height: `${cardH}px`,
-                      maxWidth: '82vw',
+                      width: `min(${cardW}px, 84vw)`,
+                      height: `min(${cardH}px, calc(84vw / ${ar.toFixed(4)}))`,
                       transform: `translate3d(${tx}px, ${isCenter ? -8 : absOff * 8}px, ${tz}px) rotateY(${ry}deg) scale(${sc})`,
                       opacity: op,
                       zIndex: 20 - absOff,
@@ -891,14 +893,21 @@ export function CrateTray({
               </>
             )}
 
-            {/* Elevated Prismatic Hero Tarot Card Centered Inside the Magic Array */}
-            {activeItem && (
+            {/* Elevated Prismatic Hero Tarot Card — preserves exact artwork aspect ratio (0% head/edge cropping) */}
+            {activeItem && (() => {
+              const ar = activeItem.width / Math.max(1, activeItem.height)
+              const isLand = activeItem.width > activeItem.height * 1.15
+              const maxW = isLand ? 464 : 264
+              const maxH = isLand ? 338 : 344
+              const heroW = maxW / maxH > ar ? Math.round(maxH * ar) : maxW
+              const heroH = maxW / maxH > ar ? maxH : Math.round(maxW / ar)
+              return (
               <div
                 key={activeItem.id}
                 className="tarot-summon-enter relative z-20 cursor-zoom-in"
                 style={{
-                  width: activeItem.width > activeItem.height * 1.15 ? 'min(464px, 78vw)' : '248px',
-                  height: activeItem.width > activeItem.height * 1.15 ? '294px' : '344px',
+                  width: `min(${heroW}px, 82vw)`,
+                  height: `min(${heroH}px, calc(82vw / ${ar.toFixed(4)}))`,
                   filter: isGallery
                     ? `drop-shadow(0 20px 34px rgba(18,16,14,0.28)) drop-shadow(0 0 18px ${activeItem.ambientHex}44)`
                     : `drop-shadow(0 0 34px ${activeItem.ambientHex}88) drop-shadow(0 0 16px rgba(255,232,165,0.45)) drop-shadow(0 24px 44px rgba(0,0,0,0.88))`,
@@ -943,7 +952,8 @@ export function CrateTray({
                   </svg>
                 ))}
               </div>
-            )}
+              )
+            })()}
           </div>
 
           {/* Lower Stage: Sweeping Curved Gilded Tarot Fan Hand (compact 7-card spread on mobile to fit 390px cleanly) */}
@@ -1022,7 +1032,7 @@ export function CrateTray({
                       alt={card.title}
                       loading="eager" decoding="async"
                       draggable={false}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-cover object-[50%_22%]"
                     />
                     {/* Colorful Prismatic Edge Glow Tint on Every Fan Card */}
                     <div
@@ -1086,7 +1096,6 @@ export function CrateTray({
           }`}
         >
           {items.map((item, idx) => {
-            const land = item.width > item.height * 1.15
             const isDragTarget =
               dragTargetItemId === item.id && draggingItemId !== null && draggingItemId !== item.id
             const menuOpen = moveMenuItemId === `wall-${item.id}`
@@ -1139,7 +1148,8 @@ export function CrateTray({
                   setDraggingItemId(null)
                   setDragTargetItemId(null)
                 }}
-                className={`group/wall relative ${land ? 'aspect-[16/10]' : 'aspect-[3/4]'} cursor-zoom-in rounded-[18px] transition-all ${
+                style={{ aspectRatio: `${item.width} / ${item.height}` }}
+                className={`group/wall relative cursor-zoom-in rounded-[18px] transition-all ${
                   draggingItemId === item.id ? 'opacity-45' : ''
                 } ${
                   isDragTarget
