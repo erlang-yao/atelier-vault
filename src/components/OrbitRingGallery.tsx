@@ -24,7 +24,6 @@ interface RingEntry {
   deck: SeedDeck
   itemIndex: number
   globalIdx: number
-  dealOrder: number // true sequential one-by-one deal order (bottom -> middle -> top spiral)
   tier: -1 | 0 | 1 // -1 top (CW), 0 center (CCW), +1 bottom (CW)
   angleDeg: number
   radius: number
@@ -151,7 +150,6 @@ export function OrbitRingGallery({
         const placed: RingEntry[] = flat.map((f, idx) => ({
           ...f,
           globalIdx: idx,
-          dealOrder: idx,
           tier: 0,
           angleDeg: (idx / total) * 360,
           radius: r,
@@ -189,24 +187,11 @@ export function OrbitRingGallery({
         return {
           ...f,
           globalIdx: idx,
-          dealOrder: 0,
           tier: tierNum,
           angleDeg,
           radius: r,
           yOffset: tierY[tierNum],
         }
-      })
-
-      // Assign shuffled random deal order across all 3 tiers (re-shuffled every launch)
-      const orderIndices = Array.from({ length: placed.length }, (_, i) => i)
-      for (let i = orderIndices.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        const tmp = orderIndices[i]
-        orderIndices[i] = orderIndices[j]
-        orderIndices[j] = tmp
-      }
-      placed.forEach((entry, idx) => {
-        entry.dealOrder = orderIndices[idx]
       })
 
       return {
@@ -219,7 +204,7 @@ export function OrbitRingGallery({
         cardH: h,
         baseCameraZ: -(r - 120),
       }
-    }, [decks, selectedDeckId, launchKey])
+    }, [decks, selectedDeckId])
 
   useEffect(() => {
     const offset = cameraMode === 'close' ? 160 : cameraMode === 'wide' ? -240 : 0
@@ -254,36 +239,23 @@ export function OrbitRingGallery({
     const ctx = canvas.getContext('2d')
     if (!ctx) return () => window.clearTimeout(settleTimer)
 
-    // Fast lively 3-portal random launch: pure light-bolts crisscross randomly, then flash into photos!
+    // Bottom slipcase portal launch points
     const origins = [
       { x: cw * 0.34, y: ch * 0.93 },
       { x: cw * 0.5, y: ch * 0.95 },
       { x: cw * 0.66, y: ch * 0.93 },
     ]
     const rainbowAccents = ['#FFE499', '#6CF4FF', '#D68CFF', '#FF8CC6', '#72F5BA']
-    const dealStepMs = isMultiTier ? 28 : 58
-    const flightMs = 420
-    const lastDelay = Math.max(0, (entries.length - 1) * dealStepMs)
-    const portalEndMs = lastDelay + 280
-    const shockwaveAtMs = lastDelay + flightMs
-    const totalAnimMs = lastDelay + flightMs + 680
 
-    const materializeFlashes: Array<{
-      x: number
-      y: number
-      bornAt: number
-      color: string
-    }> = []
-
-    const comets: CometParticle[] = entries.map((entry) => {
-      const origin = origins[entry.dealOrder % origins.length]
+    const comets: CometParticle[] = entries.map((entry, idx) => {
+      const origin = origins[idx % origins.length]
       const rad = (entry.angleDeg * Math.PI) / 180
       const endX = cw * 0.5 + Math.sin(rad) * Math.min(cw * 0.45, 500)
       const endY = ch * 0.5 + entry.yOffset * 0.88 - Math.cos(rad) * 36
       const spiralDir = entry.tier === 0 ? -1 : 1
-      const sweep = 135 + (entry.dealOrder % 4) * 34
+      const sweep = 160 + (idx % 5) * 44
       const ctrlX = (origin.x + endX) * 0.5 + spiralDir * sweep
-      const ctrlY = Math.min(origin.y, endY) - 85 - (entry.dealOrder % 3) * 28
+      const ctrlY = Math.min(origin.y, endY) - 110 - (idx % 4) * 36
       return {
         startX: origin.x,
         startY: origin.y,
@@ -291,10 +263,10 @@ export function OrbitRingGallery({
         ctrlY,
         endX,
         endY,
-        delay: entry.dealOrder * dealStepMs,
-        duration: flightMs,
+        delay: Math.min(720, idx * 13),
+        duration: 1080 + (idx % 5) * 75,
         color: entry.item.ambientHex,
-        secondaryColor: rainbowAccents[entry.dealOrder % rainbowAccents.length],
+        secondaryColor: rainbowAccents[idx % rainbowAccents.length],
         landed: false,
         trail: [],
       }
@@ -320,9 +292,9 @@ export function OrbitRingGallery({
       ctx.clearRect(0, 0, cw, ch)
       ctx.globalCompositeOperation = isGallery ? 'source-over' : 'lighter'
 
-      // 1. Glowing Single Slipcase Energy Vortex Portal at Bottom Center (stays alive through full deal sequence)
-      if (elapsed < portalEndMs) {
-        const portalFade = Math.min(1, Math.max(0, (portalEndMs - elapsed) / 620))
+      // 1. Glowing Slipcase Energy Vortex Portal at Bottom Center (0..1350ms)
+      if (elapsed < 1380) {
+        const portalFade = Math.max(0, 1 - elapsed / 1380)
         const pulse = 0.85 + 0.15 * Math.sin(elapsed * 0.018)
         for (const orig of origins) {
           const g = ctx.createRadialGradient(orig.x, orig.y, 4, orig.x, orig.y, 175 * pulse)
@@ -379,26 +351,20 @@ export function OrbitRingGallery({
             })
           }
         } else {
-          // Arrival photon-to-photo materialization flash + electric burst!
+          // Arrival starburst pop!
           if (!c.landed) {
             c.landed = true
-            materializeFlashes.push({
-              x: c.endX,
-              y: c.endY,
-              bornAt: elapsed,
-              color: c.color,
-            })
-            for (let k = 0; k < 7; k++) {
-              const ang = (k / 7) * Math.PI * 2 + Math.random() * 0.45
+            for (let k = 0; k < 4; k++) {
+              const ang = (k / 4) * Math.PI * 2 + Math.random() * 0.7
               wakeSparks.push({
                 x: c.endX,
                 y: c.endY,
-                vx: Math.cos(ang) * (2.6 + Math.random() * 3.4),
-                vy: Math.sin(ang) * (2.6 + Math.random() * 3.4),
+                vx: Math.cos(ang) * (1.8 + Math.random() * 2.2),
+                vy: Math.sin(ang) * (1.8 + Math.random() * 2.2),
                 life: 0,
-                maxLife: 18 + Math.random() * 14,
-                size: 2.8 + Math.random() * 2.8,
-                color: k % 2 === 0 ? '#FFFDF2' : k % 3 === 0 ? c.secondaryColor : c.color,
+                maxLife: 22 + Math.random() * 14,
+                size: 2.6 + Math.random() * 2.6,
+                color: k % 2 === 0 ? '#FFF7DC' : c.color,
                 isStar: true,
               })
             }
@@ -484,43 +450,10 @@ export function OrbitRingGallery({
         }
       }
 
-      // 3b. Render Photon-to-Photo Materialization Flashes at exact card arrival spots
-      for (let i = materializeFlashes.length - 1; i >= 0; i--) {
-        const fl = materializeFlashes[i]
-        const age = elapsed - fl.bornAt
-        const dur = 310
-        if (age >= dur) {
-          materializeFlashes.splice(i, 1)
-          continue
-        }
+      // 4. Twin Grand 3D Perspective Shockwave Rings as Wall Locks Into Place (1150..2250ms)
+      if (elapsed > 1100 && elapsed < 2250) {
         anyActive = true
-        const p = age / dur
-        const fade = (1 - p) * (1 - p)
-        // Bright radial photon orb collapsing into crisp photo
-        const r = 18 + easeOutExpo(p) * 66
-        const fg = ctx.createRadialGradient(fl.x, fl.y, 1, fl.x, fl.y, r)
-        fg.addColorStop(0, `rgba(255, 253, 240, ${(fade * 0.96).toFixed(3)})`)
-        fg.addColorStop(0.4, `${fl.color}${Math.round(fade * 195).toString(16).padStart(2, '0')}`)
-        fg.addColorStop(1, 'rgba(0,0,0,0)')
-        ctx.fillStyle = fg
-        ctx.beginPath()
-        ctx.arc(fl.x, fl.y, r, 0, Math.PI * 2)
-        ctx.fill()
-
-        // Expanding holographic card-frame energy outline
-        const fw = (cardW * 0.72) * (0.45 + easeOutExpo(p) * 0.75)
-        const fh = (cardH * 0.72) * (0.45 + easeOutExpo(p) * 0.75)
-        ctx.strokeStyle = p < 0.35 ? '#FFFDF5' : fl.color
-        ctx.globalAlpha = fade * (isGallery ? 0.55 : 0.92)
-        ctx.lineWidth = 2.4 * (1 - p) + 0.6
-        ctx.strokeRect(fl.x - fw * 0.5, fl.y - fh * 0.5, fw, fh)
-        ctx.globalAlpha = 1
-      }
-
-      // 4. Twin Grand 3D Perspective Shockwave Rings as Final Card Locks Into Place
-      if (elapsed > shockwaveAtMs && elapsed < shockwaveAtMs + 1050) {
-        anyActive = true
-        const p1 = Math.min(1, (elapsed - shockwaveAtMs) / 880)
+        const p1 = Math.min(1, (elapsed - 1100) / 960)
         const r1 = 60 + easeOutExpo(p1) * Math.max(cw, ch) * 0.48
         ctx.globalAlpha = (1 - p1) * (isGallery ? 0.42 : 0.72)
         ctx.strokeStyle = '#FFE49A'
@@ -529,8 +462,8 @@ export function OrbitRingGallery({
         ctx.ellipse(cw * 0.5, ch * 0.5, r1, r1 * 0.34, 0, 0, Math.PI * 2)
         ctx.stroke()
 
-        if (elapsed > shockwaveAtMs + 140) {
-          const p2 = Math.min(1, (elapsed - shockwaveAtMs - 140) / 840)
+        if (elapsed > 1280) {
+          const p2 = Math.min(1, (elapsed - 1280) / 920)
           const r2 = 40 + easeOutExpo(p2) * Math.max(cw, ch) * 0.44
           ctx.globalAlpha = (1 - p2) * (isGallery ? 0.36 : 0.66)
           ctx.strokeStyle = '#6CF0FF'
@@ -544,7 +477,7 @@ export function OrbitRingGallery({
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'source-over'
 
-      if (anyActive && elapsed < totalAnimMs) {
+      if (anyActive && elapsed < 2700) {
         rafId = window.requestAnimationFrame(drawFrame)
       } else {
         ctx.clearRect(0, 0, cw, ch)
@@ -556,7 +489,7 @@ export function OrbitRingGallery({
       window.clearTimeout(settleTimer)
       window.cancelAnimationFrame(rafId)
     }
-  }, [entries, isMultiTier, launchKey, isGallery, liteMode])
+  }, [entries, launchKey, isGallery, liteMode])
 
   // 60fps 3-Tier Counter-Rotating Orbit Physics Loop!
   useEffect(() => {
@@ -646,11 +579,12 @@ export function OrbitRingGallery({
     list.map((entry) => {
       const isHovered = hoveredEntry?.item.id === entry.item.id
       const popZ = isHovered ? 38 : 0
-      const dealStepMs = isMultiTier ? 28 : 58
-      const materializeDelay = entry.dealOrder * dealStepMs + 350
+      const launchDelay = Math.min(580, entry.globalIdx * 11)
 
-      // Keep cards parked strictly at their final ring coordinates; pure light-bolt flies first, then card flashes into existence!
-      const transformStr = `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) scale(${isHovered ? 1.13 : 1})`
+      // During initial slipcase fly-out frame, cards start clustered at bottom slipcase portal and spiral out!
+      const transformStr = assembling
+        ? `rotateY(${(entry.angleDeg - 75).toFixed(1)}deg) translate3d(0, 390px, 40px) rotateX(48deg) scale(0.16)`
+        : `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) scale(${isHovered ? 1.13 : 1})`
 
       return (
         <button
@@ -679,9 +613,10 @@ export function OrbitRingGallery({
             transform: transformStr,
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
-            opacity: liteMode ? 1 : assembling ? 0 : undefined,
-            animationDelay: !liteMode && !assembling ? `${materializeDelay}ms` : undefined,
-            transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease',
+            opacity: assembling ? 0.12 : 1,
+            transition: assembling
+              ? 'none'
+              : `transform 980ms cubic-bezier(0.16, 1, 0.3, 1) ${launchDelay}ms, opacity 540ms ease ${launchDelay}ms, box-shadow 260ms ease`,
             borderColor: isHovered ? '#FFF2C2' : isGallery ? 'rgba(20,19,18,0.82)' : `${entry.item.ambientHex}88`,
             boxShadow: isHovered
               ? isGallery
@@ -696,8 +631,8 @@ export function OrbitRingGallery({
                   : `0 16px 32px rgba(0,0,0,0.72), 0 0 12px ${entry.item.ambientHex}28`,
           }}
           className={`absolute top-0 left-0 overflow-hidden rounded-[12px] border text-left focus:outline-none ${
-            !liteMode && !assembling ? 'ring-card-materialize' : ''
-          } ${isGallery ? 'bg-[#141312]' : 'bg-[#16120E]'}`}
+            isGallery ? 'bg-[#141312]' : 'bg-[#16120E]'
+          }`}
           title={`${entry.item.title} · ${entry.deck.titleZh}`}
         >
           <img
