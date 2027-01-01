@@ -427,6 +427,7 @@ export function CrateTray({
                       theme={theme}
                       serialLabel={`${String(idx + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
                       enableTilt={isCenter}
+                      enableGyro={isCenter}
                       autoPlayLive={isCenter}
                       useFullRes={isCenter}
                       showCaption

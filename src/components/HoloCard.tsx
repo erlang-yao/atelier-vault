@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { VaultItem, VaultTheme } from '../types/vault'
+import { subscribeSmoothedGyro } from '../utils/gyroTilt'
 import { Icon } from './Icons'
 
 interface HoloCardProps {
@@ -7,16 +8,19 @@ interface HoloCardProps {
   theme: VaultTheme
   serialLabel?: string
   enableTilt?: boolean
+  enableGyro?: boolean
+  gyroRecenterToken?: number
   autoPlayLive?: boolean
   useFullRes?: boolean
   showCaption?: boolean
   className?: string
   onClick?: () => void
+  onGyroSignal?: () => void
 }
 
 /**
  * Physical Collector's Card with:
- * - Smooth 3D magnetic pointer tilt
+ * - Smooth 3D magnetic pointer tilt (desktop) + real-time Gyroscope 3D tilt (mobile)
  * - Holographic rainbow-gold foil sheen & specular micro-grain
  * - Seamless Live Photo MP4 crossfade on hover/active
  */
@@ -25,15 +29,22 @@ export function HoloCard({
   theme,
   serialLabel,
   enableTilt = true,
+  enableGyro = false,
+  gyroRecenterToken = 0,
   autoPlayLive = false,
   useFullRes = false,
   showCaption = true,
   className = '',
   onClick,
+  onGyroSignal,
 }: HoloCardProps) {
   const stageRef = useRef<HTMLDivElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const pointerActiveRef = useRef(false)
+  const gyroRecenterRef = useRef<(() => void) | null>(null)
+  const gyroSignaledRef = useRef(false)
   const [hovered, setHovered] = useState(false)
+  const [gyroLive, setGyroLive] = useState(false)
   const [videoReady, setVideoReady] = useState(false)
 
   const shouldPlayVideo = Boolean(item.liveVideoUrl) && (autoPlayLive || hovered)
@@ -52,10 +63,50 @@ export function HoloCard({
     }
   }, [shouldPlayVideo])
 
+  // Real-time mobile gyroscope 3D tilt & holographic foil response
+  useEffect(() => {
+    if (!enableTilt || !enableGyro) {
+      setGyroLive(false)
+      gyroRecenterRef.current = null
+      return
+    }
+
+    gyroSignaledRef.current = false
+    const sub = subscribeSmoothedGyro(({ rx, ry, mx, my, intensity }) => {
+      if (pointerActiveRef.current) return
+      const el = stageRef.current
+      if (!el) return
+      if (!gyroSignaledRef.current) {
+        gyroSignaledRef.current = true
+        setGyroLive(true)
+        onGyroSignal?.()
+      }
+      el.style.setProperty('--rx', `${rx.toFixed(2)}deg`)
+      el.style.setProperty('--ry', `${ry.toFixed(2)}deg`)
+      el.style.setProperty('--mx', `${mx.toFixed(1)}%`)
+      el.style.setProperty('--my', `${my.toFixed(1)}%`)
+      el.style.setProperty('--holo-op', intensity.toFixed(2))
+    })
+
+    gyroRecenterRef.current = sub.recenter
+    return () => {
+      sub.cleanup()
+      gyroRecenterRef.current = null
+      setGyroLive(false)
+    }
+  }, [enableTilt, enableGyro, item.id, onGyroSignal])
+
+  useEffect(() => {
+    if (gyroRecenterToken > 0) {
+      gyroRecenterRef.current?.()
+    }
+  }, [gyroRecenterToken])
+
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!enableTilt) return
     const el = stageRef.current
     if (!el) return
+    pointerActiveRef.current = true
     const rect = el.getBoundingClientRect()
     const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
     const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
@@ -70,6 +121,7 @@ export function HoloCard({
 
   const handlePointerEnter = () => {
     setHovered(true)
+    pointerActiveRef.current = true
     if (stageRef.current && enableTilt) {
       stageRef.current.style.setProperty('--holo-op', '0.78')
     }
@@ -77,8 +129,9 @@ export function HoloCard({
 
   const handlePointerLeave = () => {
     setHovered(false)
+    pointerActiveRef.current = false
     const el = stageRef.current
-    if (!el) return
+    if (!el || gyroLive) return
     el.style.setProperty('--rx', '0deg')
     el.style.setProperty('--ry', '0deg')
     el.style.setProperty('--mx', '50%')
@@ -101,7 +154,7 @@ export function HoloCard({
       <div
         ref={stageRef}
         className={`holo-tilt-stage relative h-full w-full overflow-hidden rounded-[18px] border ${frameBorder} ${
-          hovered ? '' : 'is-idle'
+          hovered || gyroLive ? '' : 'is-idle'
         }`}
       >
         {/* Base Artwork Image */}

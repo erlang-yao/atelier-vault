@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { SeedDeck, VaultItem, VaultTheme } from '../types/vault'
+import {
+  getInitialGyroStatus,
+  isTouchCapableDevice,
+  requestGyroPermission,
+  type GyroStatus,
+} from '../utils/gyroTilt'
 import { vaultAudio } from '../utils/vaultAudio'
 import {
   exportCroppedWallpaper,
@@ -79,6 +85,10 @@ export function CollectorLightbox({
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false)
   const [moveMenuOpen, setMoveMenuOpen] = useState(false)
   const [exportingPreset, setExportingPreset] = useState<string | null>(null)
+  const [gyroStatus, setGyroStatus] = useState<GyroStatus>(() => getInitialGyroStatus())
+  const [gyroSignalReceived, setGyroSignalReceived] = useState(false)
+  const [gyroRecenterToken, setGyroRecenterToken] = useState(0)
+  const [isTouchDevice] = useState<boolean>(() => isTouchCapableDevice())
   const otherDecks = allDecks.filter((d) => d.id !== deck.id)
   const [draftTitle, setDraftTitle] = useState(item?.title ?? '')
   const [draftNote, setDraftNote] = useState(item ? getNote(item) : '')
@@ -283,6 +293,56 @@ export function CollectorLightbox({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Mobile Gyroscope Permission / Recenter Control (shown on touch devices or when live gyro is active) */}
+          {((isTouchDevice && (gyroStatus === 'prompt' || gyroStatus === 'active')) || gyroSignalReceived) && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (gyroStatus === 'prompt') {
+                  const res = await requestGyroPermission()
+                  setGyroStatus(res)
+                  if (res === 'active') {
+                    onNotify?.('已开启手机陀螺仪晃卡 · 轻轻倾斜手腕感受 3D 鎏金光影')
+                  } else if (res === 'denied') {
+                    onNotify?.('未授予动作传感器权限，可在系统浏览器设置中开启')
+                  }
+                } else {
+                  setGyroRecenterToken((t) => t + 1)
+                  onNotify?.('已以当前握持角度重新归零陀螺仪')
+                }
+              }}
+              className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] transition ${
+                gyroSignalReceived
+                  ? isGallery
+                    ? 'border-[#7A592C]/45 bg-[#7A592C]/12 text-[#7A592C] font-medium'
+                    : 'border-[#DFBD82]/48 bg-[#DFBD82]/16 text-[#EBD09F] font-medium'
+                  : isGallery
+                    ? 'border-[#141312]/16 bg-white/90 hover:bg-white'
+                    : 'border-white/14 bg-white/8 hover:bg-white/14'
+              }`}
+              title={
+                gyroStatus === 'prompt'
+                  ? '点击授权手机陀螺仪，随手腕晃动触发 3D 鎏金反光'
+                  : '轻晃手机感受 3D 晃卡；点此以当前握持角度归零'
+              }
+            >
+              <Icon size={13}>
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3.6 9h16.8" />
+                <path d="M3.6 15h16.8" />
+                <path d="M11.5 3a17 17 0 0 0 0 18" />
+                <path d="M12.5 3a17 17 0 0 1 0 18" />
+              </Icon>
+              <span>
+                {gyroStatus === 'prompt'
+                  ? '开启晃卡陀螺仪'
+                  : gyroSignalReceived
+                    ? '晃卡感应中'
+                    : '陀螺仪归零'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onStartExhibition}
@@ -388,6 +448,9 @@ export function CollectorLightbox({
                 theme={theme}
                 serialLabel={serialText}
                 enableTilt={!flipped}
+                enableGyro={!flipped && gyroStatus === 'active'}
+                gyroRecenterToken={gyroRecenterToken}
+                onGyroSignal={() => setGyroSignalReceived(true)}
                 autoPlayLive={!livePaused && !flipped}
                 useFullRes
                 showCaption
