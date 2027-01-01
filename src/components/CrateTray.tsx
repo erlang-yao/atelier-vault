@@ -69,25 +69,42 @@ export function CrateTray({
   const [moveMenuItemId, setMoveMenuItemId] = useState<string | null>(null)
   const [hoveredTarotIdx, setHoveredTarotIdx] = useState<number | null>(null)
   const [manualArrayId, setManualArrayId] = useState<MagicArrayArchetype | null>(null)
+  const [tarotTrackPos, setTarotTrackPos] = useState(safeIndex)
   const draggingItemIdRef = useRef<string | null>(null)
   const wheelLockRef = useRef(0)
   const dragStartXRef = useRef<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const crateStageRef = useRef<HTMLDivElement | null>(null)
 
-  const stepIndex = (delta: number) => {
-    if (items.length <= 1) return
-    const next =
-      viewMode === 'tarot'
-        ? Math.max(0, Math.min(items.length - 1, safeIndex + delta))
-        : (safeIndex + delta + items.length) % items.length
-    if (next !== safeIndex) {
-      vaultAudio.playCrateFlip()
-      onChangeActiveIndex(next)
+  useEffect(() => {
+    setTarotTrackPos(safeIndex)
+  }, [deck.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep unwrapped infinite tarot track synced along shortest circular delta if activeIndex updates externally
+  useEffect(() => {
+    if (items.length <= 1) {
+      setTarotTrackPos(0)
+      return
     }
+    setTarotTrackPos((curr) => {
+      const currMod = ((curr % items.length) + items.length) % items.length
+      if (currMod === safeIndex) return curr
+      let diff = safeIndex - currMod
+      if (diff > items.length / 2) diff -= items.length
+      if (diff < -items.length / 2) diff += items.length
+      return curr + diff
+    })
+  }, [safeIndex, items.length])
+
+  const stepIndex = (delta: number) => {
+    if (items.length <= 1 || delta === 0) return
+    const next = (((safeIndex + delta) % items.length) + items.length) % items.length
+    setTarotTrackPos((curr) => curr + delta)
+    vaultAudio.playCrateFlip()
+    onChangeActiveIndex(next)
   }
 
-  // Non-passive wheel listener: endless circular loop in Crate, linear ordered sweep in Tarot fan
+  // Non-passive wheel listener: endless smooth circular loop in both Crate & Tarot fan
   useEffect(() => {
     const el = crateStageRef.current
     if (!el || (viewMode !== 'crate' && viewMode !== 'tarot') || items.length <= 1) return
@@ -99,14 +116,10 @@ export function CrateTray({
       if (now - wheelLockRef.current < 165) return
       wheelLockRef.current = now
       const step = dominant > 0 ? 1 : -1
-      const next =
-        viewMode === 'tarot'
-          ? Math.max(0, Math.min(items.length - 1, safeIndex + step))
-          : (safeIndex + step + items.length) % items.length
-      if (next !== safeIndex) {
-        vaultAudio.playCrateFlip()
-        onChangeActiveIndex(next)
-      }
+      const next = (((safeIndex + step) % items.length) + items.length) % items.length
+      setTarotTrackPos((curr) => curr + step)
+      vaultAudio.playCrateFlip()
+      onChangeActiveIndex(next)
     }
     el.addEventListener('wheel', onNativeWheel, { passive: false })
     return () => el.removeEventListener('wheel', onNativeWheel)
@@ -802,14 +815,14 @@ export function CrateTray({
 
           {/* Upper Stage: Color-Matched Magic Array + Tilted 3D Floor Ring (Desktop) + Elevated Hero Card */}
           <div className="relative flex h-[356px] w-full items-center justify-center sm:h-[420px]">
-            {/* Left / Right Subtle Step Buttons (linear non-looping in Tarot fan) */}
+            {/* Left / Right Subtle Step Buttons (endless smooth circular wrap in Tarot fan) */}
             <button
               type="button"
-              disabled={safeIndex <= 0}
+              disabled={items.length <= 1}
               onClick={() => stepIndex(-1)}
               aria-label="上一张"
               className={`absolute left-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-4 ${pillSurface} ${
-                safeIndex <= 0 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -819,11 +832,11 @@ export function CrateTray({
 
             <button
               type="button"
-              disabled={safeIndex >= items.length - 1}
+              disabled={items.length <= 1}
               onClick={() => stepIndex(1)}
               aria-label="下一张"
               className={`absolute right-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-4 ${pillSurface} ${
-                safeIndex >= items.length - 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -968,21 +981,35 @@ export function CrateTray({
             })()}
           </div>
 
-          {/* Lower Stage: Smooth Gliding Virtualized Tarot Fan (translates active card to center, never crowds even with 100+ cards!) */}
+          {/* Lower Stage: Infinite Gliding Virtual-Slot Tarot Fan (always balanced left+right wings, smooth edge fade-in, zero fly-across!) */}
           <div className="relative -mt-2 flex h-[182px] w-full max-w-[1040px] items-end justify-center overflow-visible sm:h-[238px]">
             {(() => {
-              const visibleHalf = liteMode ? 3 : 5
-              const renderHalf = visibleHalf + 1 // +1 fade buffer on each wing so cards glide smoothly in/out
+              const useInfiniteTrack = items.length >= 5
+              const visibleHalf = useInfiniteTrack
+                ? Math.min(liteMode ? 3 : 4, Math.floor((items.length - 1) / 2))
+                : items.length
+              const renderHalf = useInfiniteTrack ? visibleHalf + 1 : items.length
               const spreadStep = liteMode ? 44 : 68
               const fanW = liteMode ? 84 : 114
               const fanH = liteMode ? 114 : 154
 
-              return items.map((card, realIdx) => {
-                const rel = realIdx - safeIndex
-                const absRel = Math.abs(rel)
-                if (absRel > renderHalf) return null
+              const slots = useInfiniteTrack
+                ? Array.from({ length: renderHalf * 2 + 1 }, (_, i) => {
+                    const slot = tarotTrackPos - renderHalf + i
+                    const rel = slot - tarotTrackPos
+                    const realIdx = ((slot % items.length) + items.length) % items.length
+                    return { slotKey: `${deck.id}-slot-${slot}`, card: items[realIdx], realIdx, rel }
+                  })
+                : items.map((card, realIdx) => ({
+                    slotKey: card.id,
+                    card,
+                    realIdx,
+                    rel: realIdx - safeIndex,
+                  }))
 
-                const isEdgeBuffer = absRel > visibleHalf
+              return slots.map(({ slotKey, card, realIdx, rel }) => {
+                const absRel = Math.abs(rel)
+                const isEdgeBuffer = useInfiniteTrack && absRel > visibleHalf
                 const isSelected = rel === 0
                 const isHov = !isEdgeBuffer && hoveredTarotIdx === realIdx
 
@@ -991,11 +1018,11 @@ export function CrateTray({
                 const rot = rel * (liteMode ? 5.6 : 4.2)
                 const liftY = isSelected ? (liteMode ? -18 : -24) : isHov ? -14 : 0
                 const sc = isEdgeBuffer ? 0.84 : isSelected ? 1.08 : isHov ? 1.04 : Math.max(0.88, 0.97 - absRel * 0.016)
-                const op = isEdgeBuffer ? 0 : Math.max(0.55, 1 - absRel * 0.075)
+                const op = isEdgeBuffer ? 0 : Math.max(0.58, 1 - absRel * 0.075)
 
                 return (
                   <button
-                    key={card.id}
+                    key={slotKey}
                     type="button"
                     onMouseEnter={() => {
                       if (isEdgeBuffer) return
@@ -1010,8 +1037,7 @@ export function CrateTray({
                       if (isSelected) {
                         onOpenLightbox(realIdx)
                       } else {
-                        vaultAudio.playCrateFlip()
-                        onChangeActiveIndex(realIdx)
+                        stepIndex(rel)
                       }
                     }}
                     title={isSelected ? `再次点击放大：${card.title}` : `平移抽起：${card.title}`}
