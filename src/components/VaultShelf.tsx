@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SeedDeck, VaultItem, VaultTheme } from '../types/vault'
 import { vaultAudio } from '../utils/vaultAudio'
 import {
@@ -131,6 +131,7 @@ export function VaultShelf({
   const [hoveredDeckId, setHoveredDeckId] = useState<string | null>(null)
   const [draggingDeckId, setDraggingDeckId] = useState<string | null>(null)
   const [dragTargetDeckId, setDragTargetDeckId] = useState<string | null>(null)
+  const draggingDeckIdRef = useRef<string | null>(null)
   const [colsPerRow, setColsPerRow] = useState<1 | 2 | 3>(() => {
     if (typeof window === 'undefined') return 3
     if (window.innerWidth >= 1024) return 3
@@ -749,22 +750,33 @@ export function VaultShelf({
                     return (
                       <div
                         key={deck.id}
+                        onDragEnter={(e) => {
+                          const src = draggingDeckIdRef.current
+                          if (!isCurator || !src || src === deck.id) return
+                          e.preventDefault()
+                          if (dragTargetDeckId !== deck.id) setDragTargetDeckId(deck.id)
+                        }}
                         onDragOver={(e) => {
-                          if (!isCurator || !draggingDeckId || draggingDeckId === deck.id) return
+                          const src = draggingDeckIdRef.current
+                          if (!isCurator || !src || src === deck.id) return
                           e.preventDefault()
                           e.dataTransfer.dropEffect = 'move'
                           if (dragTargetDeckId !== deck.id) setDragTargetDeckId(deck.id)
                         }}
-                        onDragLeave={() => {
+                        onDragLeave={(e) => {
+                          if (e.currentTarget.contains(e.relatedTarget as Node)) return
                           if (dragTargetDeckId === deck.id) setDragTargetDeckId(null)
                         }}
                         onDrop={(e) => {
                           const src =
-                            draggingDeckId || e.dataTransfer.getData('application/x-atelier-deck')
-                          if (!isCurator || !src || src === deck.id) return
-                          e.preventDefault()
+                            draggingDeckIdRef.current ||
+                            e.dataTransfer.getData('application/x-atelier-deck') ||
+                            e.dataTransfer.getData('text/plain')
+                          draggingDeckIdRef.current = null
                           setDraggingDeckId(null)
                           setDragTargetDeckId(null)
+                          if (!isCurator || !src || src === deck.id) return
+                          e.preventDefault()
                           vaultAudio.playSlipcaseSlide()
                           onReorderDecks(src, deck.id)
                         }}
@@ -937,11 +949,19 @@ export function VaultShelf({
                           draggable={isCurator}
                           onDragStart={(e) => {
                             if (!isCurator) return
+                            draggingDeckIdRef.current = deck.id
                             e.dataTransfer.effectAllowed = 'move'
                             e.dataTransfer.setData('application/x-atelier-deck', deck.id)
-                            setDraggingDeckId(deck.id)
+                            e.dataTransfer.setData('text/plain', deck.id)
+                            // Defer state update by 1 frame so Chromium doesn't cancel the drag on DOM mutation
+                            window.requestAnimationFrame(() => {
+                              if (draggingDeckIdRef.current === deck.id) {
+                                setDraggingDeckId(deck.id)
+                              }
+                            })
                           }}
                           onDragEnd={() => {
+                            draggingDeckIdRef.current = null
                             setDraggingDeckId(null)
                             setDragTargetDeckId(null)
                           }}

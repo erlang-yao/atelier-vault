@@ -58,6 +58,7 @@ export function CrateTray({
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null)
   const [dragTargetItemId, setDragTargetItemId] = useState<string | null>(null)
   const [moveMenuItemId, setMoveMenuItemId] = useState<string | null>(null)
+  const draggingItemIdRef = useRef<string | null>(null)
   const wheelLockRef = useRef(0)
   const dragStartXRef = useRef<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -139,7 +140,7 @@ export function CrateTray({
   }
 
   const isExternalFileDrag = (e: ReactDragEvent) =>
-    !draggingItemId && Array.from(e.dataTransfer.types || []).includes('Files')
+    !draggingItemIdRef.current && Array.from(e.dataTransfer.types || []).includes('Files')
 
   const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
     if (!isExternalFileDrag(e)) return
@@ -620,29 +621,46 @@ export function CrateTray({
                       draggable={isCurator}
                       onDragStart={(e) => {
                         if (!isCurator) return
+                        draggingItemIdRef.current = it.id
                         e.dataTransfer.effectAllowed = 'move'
                         e.dataTransfer.setData('application/x-atelier-card', it.id)
-                        setDraggingItemId(it.id)
+                        e.dataTransfer.setData('text/plain', it.id)
+                        window.requestAnimationFrame(() => {
+                          if (draggingItemIdRef.current === it.id) setDraggingItemId(it.id)
+                        })
+                      }}
+                      onDragEnter={(e) => {
+                        const src = draggingItemIdRef.current
+                        if (!isCurator || !src || src === it.id) return
+                        e.preventDefault()
+                        if (dragTargetItemId !== it.id) setDragTargetItemId(it.id)
                       }}
                       onDragOver={(e) => {
-                        if (!isCurator || !draggingItemId || draggingItemId === it.id) return
+                        const src = draggingItemIdRef.current
+                        if (!isCurator || !src || src === it.id) return
                         e.preventDefault()
                         e.dataTransfer.dropEffect = 'move'
                         if (dragTargetItemId !== it.id) setDragTargetItemId(it.id)
                       }}
-                      onDragLeave={() => {
+                      onDragLeave={(e) => {
+                        if (e.currentTarget.contains(e.relatedTarget as Node)) return
                         if (dragTargetItemId === it.id) setDragTargetItemId(null)
                       }}
                       onDrop={(e) => {
-                        if (!isCurator || !draggingItemId || draggingItemId === it.id) return
-                        e.preventDefault()
-                        const src = draggingItemId
+                        const src =
+                          draggingItemIdRef.current ||
+                          e.dataTransfer.getData('application/x-atelier-card') ||
+                          e.dataTransfer.getData('text/plain')
+                        draggingItemIdRef.current = null
                         setDraggingItemId(null)
                         setDragTargetItemId(null)
+                        if (!isCurator || !src || src === it.id) return
+                        e.preventDefault()
                         vaultAudio.playCrateFlip()
                         onReorderItem(deck.id, src, it.id)
                       }}
                       onDragEnd={() => {
+                        draggingItemIdRef.current = null
                         setDraggingItemId(null)
                         setDragTargetItemId(null)
                       }}
@@ -705,29 +723,46 @@ export function CrateTray({
                 draggable={isCurator}
                 onDragStart={(e) => {
                   if (!isCurator) return
+                  draggingItemIdRef.current = item.id
                   e.dataTransfer.effectAllowed = 'move'
                   e.dataTransfer.setData('application/x-atelier-card', item.id)
-                  setDraggingItemId(item.id)
+                  e.dataTransfer.setData('text/plain', item.id)
+                  window.requestAnimationFrame(() => {
+                    if (draggingItemIdRef.current === item.id) setDraggingItemId(item.id)
+                  })
+                }}
+                onDragEnter={(e) => {
+                  const src = draggingItemIdRef.current
+                  if (!isCurator || !src || src === item.id) return
+                  e.preventDefault()
+                  if (dragTargetItemId !== item.id) setDragTargetItemId(item.id)
                 }}
                 onDragOver={(e) => {
-                  if (!isCurator || !draggingItemId || draggingItemId === item.id) return
+                  const src = draggingItemIdRef.current
+                  if (!isCurator || !src || src === item.id) return
                   e.preventDefault()
                   e.dataTransfer.dropEffect = 'move'
                   if (dragTargetItemId !== item.id) setDragTargetItemId(item.id)
                 }}
-                onDragLeave={() => {
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node)) return
                   if (dragTargetItemId === item.id) setDragTargetItemId(null)
                 }}
                 onDrop={(e) => {
-                  if (!isCurator || !draggingItemId || draggingItemId === item.id) return
-                  e.preventDefault()
-                  const src = draggingItemId
+                  const src =
+                    draggingItemIdRef.current ||
+                    e.dataTransfer.getData('application/x-atelier-card') ||
+                    e.dataTransfer.getData('text/plain')
+                  draggingItemIdRef.current = null
                   setDraggingItemId(null)
                   setDragTargetItemId(null)
+                  if (!isCurator || !src || src === item.id) return
+                  e.preventDefault()
                   vaultAudio.playCrateFlip()
                   onReorderItem(deck.id, src, item.id)
                 }}
                 onDragEnd={() => {
+                  draggingItemIdRef.current = null
                   setDraggingItemId(null)
                   setDragTargetItemId(null)
                 }}
