@@ -13,6 +13,7 @@ interface HoloCardProps {
   autoPlayLive?: boolean
   useFullRes?: boolean
   showCaption?: boolean
+  ornateFrame?: boolean
   className?: string
   onClick?: () => void
   onGyroSignal?: () => void
@@ -34,6 +35,7 @@ export function HoloCard({
   autoPlayLive = false,
   useFullRes = false,
   showCaption = true,
+  ornateFrame = false,
   className = '',
   onClick,
   onGyroSignal,
@@ -144,9 +146,13 @@ export function HoloCard({
     el.style.setProperty('--holo-op', '0')
   }
 
-  const frameBorder = isGallery
-    ? 'border-[#1C1916]/12 bg-[#FAF8F4] shadow-[0_18px_40px_rgba(28,24,20,0.14)]'
-    : 'border-[#E6C792]/20 bg-[#14110E] shadow-[0_24px_54px_rgba(0,0,0,0.68)]'
+  const frameBorder = ornateFrame
+    ? isGallery
+      ? 'border-[#1C1916]/75 bg-[#FAF8F4] shadow-[0_18px_40px_rgba(28,24,20,0.2)]'
+      : 'border-[#E8C98E]/80 bg-[#14110E] shadow-[0_24px_54px_rgba(0,0,0,0.75)]'
+    : isGallery
+      ? 'border-[#1C1916]/12 bg-[#FAF8F4] shadow-[0_18px_40px_rgba(28,24,20,0.14)]'
+      : 'border-[#E6C792]/20 bg-[#14110E] shadow-[0_24px_54px_rgba(0,0,0,0.68)]'
 
   return (
     <div
@@ -206,9 +212,57 @@ export function HoloCard({
         {/* Inner Fine Collector's Hairline Foil Frame */}
         <div
           className={`pointer-events-none absolute inset-[7px] rounded-[12px] border ${
-            isGallery ? 'border-white/55' : 'border-[#E8CA94]/22'
+            ornateFrame
+              ? isGallery
+                ? 'border-[#7A592C]/55'
+                : 'border-[#F0D59C]/55'
+              : isGallery
+                ? 'border-white/55'
+                : 'border-[#E8CA94]/22'
           }`}
         />
+
+        {/* Delicate Ornate Metallic Corner Brackets & Top Diamond Crest */}
+        {ornateFrame && (
+          <div className="pointer-events-none absolute inset-[5px] z-10">
+            {[
+              'top-0 left-0',
+              'top-0 right-0 -scale-x-100',
+              'bottom-0 left-0 -scale-y-100',
+              'bottom-0 right-0 -scale-x-100 -scale-y-100',
+            ].map((pos, ci) => (
+              <svg
+                key={ci}
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+                aria-hidden="true"
+                className={`absolute ${pos}`}
+              >
+                <path
+                  d="M2 14V6C2 3.79 3.79 2 6 2H14"
+                  stroke={isGallery ? '#7A592C' : '#F3D89A'}
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx="5.5"
+                  cy="5.5"
+                  r="1.3"
+                  fill={isGallery ? '#7A592C' : '#FFF1C7'}
+                />
+              </svg>
+            ))}
+            <div
+              className="absolute top-[-3px] left-1/2 h-[6px] w-[6px] -translate-x-1/2 rotate-45"
+              style={{
+                backgroundColor: isGallery ? '#7A592C' : '#FFF0C2',
+                boxShadow: isGallery ? undefined : '0 0 8px rgba(243,216,154,0.85)',
+              }}
+            />
+          </div>
+        )}
 
         {/* Physical Holographic Rainbow-Gold Sheen & Micro-Grain */}
         <div className="holo-foil-sheen" />

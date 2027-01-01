@@ -446,7 +446,6 @@ export function CollectorLightbox({
               <HoloCard
                 item={item}
                 theme={theme}
-                serialLabel={serialText}
                 enableTilt={!flipped}
                 enableGyro={!flipped && gyroStatus === 'active'}
                 gyroRecenterToken={gyroRecenterToken}
@@ -454,6 +453,7 @@ export function CollectorLightbox({
                 autoPlayLive={!livePaused && !flipped}
                 useFullRes
                 showCaption
+                ornateFrame
                 className="h-full w-full"
               />
             </div>
