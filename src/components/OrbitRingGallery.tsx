@@ -94,7 +94,9 @@ export function OrbitRingGallery({
   const [hoveredEntry, setHoveredEntry] = useState<RingEntry | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [launchKey, setLaunchKey] = useState(1)
-  const [assembling, setAssembling] = useState(() => !isMobileLiteMode())
+  const [entrancePhase, setEntrancePhase] = useState<'prep' | 'flying' | 'ready'>(() =>
+    isMobileLiteMode() ? 'ready' : 'prep',
+  )
 
   // Independent 3-tier angular velocities & rotations for true counter-rotating cylinder!
   const rotTopRef = useRef(0)
@@ -212,32 +214,69 @@ export function OrbitRingGallery({
     cameraZRef.current = baseCameraZ + offset + mobilePullback
   }, [baseCameraZ, cameraMode])
 
-  // Trigger epic cinema fly-out triple-layer comet-trail + shedding stardust assembly!
+  // Trigger ultra-smooth 60fps GPU-composited fly-out + zero-allocation canvas comet trails!
   useEffect(() => {
     if (liteMode) {
-      // Keep mobile 3D ring immediately visible & interactive (no off-axis opacity:0.12 freeze on WebViews)
-      setAssembling(false)
+      setEntrancePhase('ready')
       return
     }
-    setAssembling(true)
+    setHoveredEntry(null)
+    setEntrancePhase('prep')
     vaultAudio.playBlindBoxShuffle()
-    const settleTimer = window.setTimeout(() => setAssembling(false), 180)
+
+    // Double-rAF guarantees the browser commits the 'prep' transform before starting the GPU transition (no 180ms stall!)
+    let innerRaf = 0
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        setEntrancePhase('flying')
+      })
+    })
+    const readyTimer = window.setTimeout(() => {
+      setEntrancePhase('ready')
+    }, 1820)
+
     const canvas = trailCanvasRef.current
     const stage = stageRef.current
     if (!canvas || !stage || entries.length === 0) {
-      return () => window.clearTimeout(settleTimer)
+      return () => {
+        window.cancelAnimationFrame(outerRaf)
+        window.cancelAnimationFrame(innerRaf)
+        window.clearTimeout(readyTimer)
+      }
     }
 
     const rect = stage.getBoundingClientRect()
-    const dpr = liteMode ? 1 : Math.min(1.5, window.devicePixelRatio || 1)
-    const maxTrailLen = liteMode ? 10 : 14
-    const maxSparks = liteMode ? 60 : 140
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1)
+    const maxTrailLen = 12
+    const maxSparks = 110
     const cw = Math.max(320, rect.width)
     const ch = Math.max(320, rect.height)
     canvas.width = Math.round(cw * dpr)
     canvas.height = Math.round(ch * dpr)
     const ctx = canvas.getContext('2d')
-    if (!ctx) return () => window.clearTimeout(settleTimer)
+    if (!ctx) {
+      return () => {
+        window.cancelAnimationFrame(outerRaf)
+        window.cancelAnimationFrame(innerRaf)
+        window.clearTimeout(readyTimer)
+      }
+    }
+
+    // Pre-allocate ONE reusable portal radial gradient (zero GC/GPU gradient allocations per frame!)
+    const portalCenterX = cw * 0.5
+    const portalCenterY = ch * 0.96
+    const portalGrad = ctx.createRadialGradient(
+      portalCenterX,
+      portalCenterY,
+      8,
+      portalCenterX,
+      portalCenterY,
+      Math.min(cw * 0.42, 340),
+    )
+    portalGrad.addColorStop(0, 'rgba(255, 248, 215, 0.72)')
+    portalGrad.addColorStop(0.35, 'rgba(105, 232, 255, 0.36)')
+    portalGrad.addColorStop(0.68, 'rgba(205, 130, 255, 0.16)')
+    portalGrad.addColorStop(1, 'rgba(0,0,0,0)')
 
     // 5 spread launch portals + prime-hashed bezier arcs so cards fan out organically (zero 2-clump split!)
     const origins = [
@@ -257,7 +296,7 @@ export function OrbitRingGallery({
       const arcHash = ((idx * 37 + entry.tier * 13 + 7) % 11) - 5 // -5..+5 organic spread
       const ctrlX = (origin.x + endX) * 0.5 + arcHash * 54
       const ctrlY = Math.min(origin.y, endY) - 65 - ((idx * 29) % 180)
-      const jitter = (idx * 53) % 180
+      const jitter = (idx * 53) % 160
       return {
         startX: origin.x,
         startY: origin.y,
@@ -265,8 +304,8 @@ export function OrbitRingGallery({
         ctrlY,
         endX,
         endY,
-        delay: Math.min(920, idx * 14 + jitter),
-        duration: 860 + (idx % 5) * 65,
+        delay: Math.min(780, idx * 11 + jitter),
+        duration: 780 + (idx % 5) * 55,
         color: entry.item.ambientHex,
         secondaryColor: rainbowAccents[idx % rainbowAccents.length],
         landed: false,
@@ -294,29 +333,20 @@ export function OrbitRingGallery({
       ctx.clearRect(0, 0, cw, ch)
       ctx.globalCompositeOperation = isGallery ? 'source-over' : 'lighter'
 
-      // 1. Glowing Slipcase Energy Vortex Portal at Bottom Center (0..1350ms)
-      if (elapsed < 1380) {
-        const portalFade = Math.max(0, 1 - elapsed / 1380)
-        const pulse = 0.85 + 0.15 * Math.sin(elapsed * 0.018)
-        for (const orig of origins) {
-          const g = ctx.createRadialGradient(orig.x, orig.y, 4, orig.x, orig.y, 175 * pulse)
-          g.addColorStop(0, `rgba(255, 248, 215, ${(portalFade * 0.82).toFixed(3)})`)
-          g.addColorStop(0.32, `rgba(105, 232, 255, ${(portalFade * 0.48).toFixed(3)})`)
-          g.addColorStop(0.62, `rgba(205, 130, 255, ${(portalFade * 0.24).toFixed(3)})`)
-          g.addColorStop(1, 'rgba(0,0,0,0)')
-          ctx.fillStyle = g
-          ctx.beginPath()
-          ctx.arc(orig.x, orig.y, 180, 0, Math.PI * 2)
-          ctx.fill()
-        }
+      // 1. Pre-allocated Glowing Portal Wash at Bottom Center (0..1200ms)
+      if (elapsed < 1200) {
+        const portalFade = Math.max(0, 1 - elapsed / 1200)
+        ctx.globalAlpha = portalFade
+        ctx.fillStyle = portalGrad
+        ctx.fillRect(0, ch * 0.55, cw, ch * 0.45)
 
         // Elliptical golden portal seal ring expanding from bottom center
-        const sealR = 55 + easeOutExpo(Math.min(1, elapsed / 900)) * 165
+        const sealR = 55 + easeOutExpo(Math.min(1, elapsed / 820)) * 185
         ctx.strokeStyle = '#FFE499'
-        ctx.globalAlpha = portalFade * (isGallery ? 0.55 : 0.85)
-        ctx.lineWidth = 2.4
+        ctx.globalAlpha = portalFade * (isGallery ? 0.5 : 0.8)
+        ctx.lineWidth = 2.2
         ctx.beginPath()
-        ctx.ellipse(cw * 0.5, ch * 0.94, sealR, sealR * 0.24, 0, 0, Math.PI * 2)
+        ctx.ellipse(portalCenterX, ch * 0.94, sealR, sealR * 0.24, 0, 0, Math.PI * 2)
         ctx.stroke()
       }
 
@@ -381,19 +411,15 @@ export function OrbitRingGallery({
           const tailFade = localT > 1 ? Math.max(0, 1 - (localT - 1) * 2.2) : 1
           const first = c.trail[0]
           const last = c.trail[c.trail.length - 1]
-          const midIdx = Math.floor(c.trail.length * 0.45)
+          const midIdx = Math.floor(c.trail.length * 0.42)
 
           ctx.lineCap = 'round'
           ctx.lineJoin = 'round'
 
-          // Fast batched gradient glow ribbon (2 stroke calls per comet instead of 75!)
-          const outerGrad = ctx.createLinearGradient(first.x, first.y, last.x, last.y)
-          outerGrad.addColorStop(0, 'rgba(0,0,0,0)')
-          outerGrad.addColorStop(0.65, c.color)
-          outerGrad.addColorStop(1, c.secondaryColor)
-          ctx.strokeStyle = outerGrad
-          ctx.globalAlpha = tailFade * (isGallery ? 0.48 : 0.78)
-          ctx.lineWidth = liteMode ? 6 : 8.5
+          // Zero-allocation dual-pass ribbon (no per-frame CanvasGradient creation!)
+          ctx.strokeStyle = c.color
+          ctx.globalAlpha = tailFade * (isGallery ? 0.36 : 0.58)
+          ctx.lineWidth = 7.5
           ctx.beginPath()
           ctx.moveTo(first.x, first.y)
           for (let i = 1; i < c.trail.length; i++) {
@@ -404,7 +430,7 @@ export function OrbitRingGallery({
           // Crisp incandescent white-gold core streak over leading half
           ctx.strokeStyle = '#FFFBEF'
           ctx.globalAlpha = tailFade * (isGallery ? 0.46 : 0.92)
-          ctx.lineWidth = liteMode ? 1.6 : 2.1
+          ctx.lineWidth = 2.1
           ctx.beginPath()
           ctx.moveTo(c.trail[midIdx].x, c.trail[midIdx].y)
           for (let i = midIdx + 1; i < c.trail.length; i++) {
@@ -417,7 +443,7 @@ export function OrbitRingGallery({
             const headAlpha = Math.max(0, 1 - Math.max(0, localT - 0.82) * 4.5)
             ctx.globalAlpha = headAlpha * (isGallery ? 0.72 : 1)
             ctx.fillStyle = '#FFFDF2'
-            drawStar(last.x, last.y, 4.6)
+            drawStar(last.x, last.y, 4.4)
           }
         }
       }
@@ -483,7 +509,9 @@ export function OrbitRingGallery({
 
     rafId = window.requestAnimationFrame(drawFrame)
     return () => {
-      window.clearTimeout(settleTimer)
+      window.cancelAnimationFrame(outerRaf)
+      window.cancelAnimationFrame(innerRaf)
+      window.clearTimeout(readyTimer)
       window.cancelAnimationFrame(rafId)
     }
   }, [entries, launchKey, isGallery, liteMode])
@@ -579,25 +607,30 @@ export function OrbitRingGallery({
 
   const renderRingCards = (list: RingEntry[]) =>
     list.map((entry) => {
-      const isHovered = hoveredEntry?.item.id === entry.item.id
+      const isHovered = entrancePhase === 'ready' && hoveredEntry?.item.id === entry.item.id
       const popZ = isHovered ? 38 : 0
-      const launchDelay = Math.min(820, entry.globalIdx * 12 + ((entry.globalIdx * 53) % 160))
+      const launchDelay = Math.min(780, entry.globalIdx * 11 + ((entry.globalIdx * 53) % 160))
+      const isPrep = entrancePhase === 'prep'
+      const isFlying = entrancePhase === 'flying'
 
-      // During initial slipcase fly-out frame, cards start clustered at bottom slipcase portal and spiral out!
-      const transformStr = assembling
-        ? `rotateY(${(entry.angleDeg - 75).toFixed(1)}deg) translate3d(0, 390px, 40px) rotateX(48deg) scale(0.16)`
-        : `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) scale(${isHovered ? 1.13 : 1})`
+      // Exact matched 4-function transform list (rotateY, translate3d, rotateX, scale) so browser uses pure GPU interpolation (zero CPU matrix fallback!)
+      const startAngleOffset = (((entry.globalIdx * 23) % 7) - 3) * 18
+      const transformStr = isPrep
+        ? `rotateY(${(entry.angleDeg + startAngleOffset).toFixed(1)}deg) translate3d(0, 380px, 40px) rotateX(42deg) scale(0.16)`
+        : `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) rotateX(0deg) scale(${isHovered ? 1.13 : 1})`
 
       return (
         <button
-          key={`${launchKey}-${entry.item.id}`}
+          key={entry.item.id}
           type="button"
           onMouseEnter={() => {
+            if (entrancePhase !== 'ready') return
             setHoveredEntry(entry)
             onHoverAmbient(entry.item.ambientHex)
             vaultAudio.playCardBrush(0.96)
           }}
           onMouseLeave={() => {
+            if (entrancePhase !== 'ready') return
             setHoveredEntry((curr) => (curr?.item.id === entry.item.id ? null : curr))
             onHoverAmbient(null)
           }}
@@ -615,10 +648,13 @@ export function OrbitRingGallery({
             transform: transformStr,
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
-            opacity: assembling ? 0.12 : 1,
-            transition: assembling
+            willChange: isPrep || isFlying ? 'transform, opacity' : undefined,
+            opacity: isPrep ? 0 : 1,
+            transition: isPrep
               ? 'none'
-              : `transform 980ms cubic-bezier(0.16, 1, 0.3, 1) ${launchDelay}ms, opacity 540ms ease ${launchDelay}ms, box-shadow 260ms ease`,
+              : isFlying
+                ? `transform 820ms cubic-bezier(0.22, 1, 0.36, 1) ${launchDelay}ms, opacity 340ms ease ${launchDelay}ms`
+                : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
             borderColor: isHovered ? '#FFF2C2' : isGallery ? 'rgba(20,19,18,0.82)' : `${entry.item.ambientHex}88`,
             boxShadow: isHovered
               ? isGallery
