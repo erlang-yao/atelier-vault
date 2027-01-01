@@ -22,17 +22,40 @@ interface RingEntry {
   item: VaultItem
   deck: SeedDeck
   itemIndex: number
-  tier: number // -1 top, 0 center, +1 bottom
+  globalIdx: number
+  tier: -1 | 0 | 1 // -1 top (CW), 0 center (CCW), +1 bottom (CW)
   angleDeg: number
   radius: number
   yOffset: number
 }
 
+interface CometParticle {
+  startX: number
+  startY: number
+  ctrlX: number
+  ctrlY: number
+  endX: number
+  endY: number
+  delay: number
+  duration: number
+  color: string
+  trail: Array<{ x: number; y: number; alpha: number }>
+}
+
+function easeOutExpo(t: number): number {
+  return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t)
+}
+
+function quadBezier(p0: number, p1: number, p2: number, t: number): number {
+  const u = 1 - t
+  return u * u * p0 + 2 * u * t * p1 + t * t * p2
+}
+
 /**
- * 3D Circular Ring Photo Wall (3D 环幕照片墙):
- * - All artworks arranged into a true 360-deg 3D cylindrical orbit ring (1 tier for single deck, 3 tiers for full vault)
- * - Smooth rAF inertia drag-spin, non-passive mouse-wheel orbit, gentle autonomous drift, subtle vertical pitch
- * - Center horizontal celestial astrolabe ring anchoring the 3D cylinder
+ * 3D Circular Ring Photo Wall (3D 环幕照片墙) V2:
+ * - Independent Counter-Rotating 3-Tier Rings: Top CW, Middle CCW, Bottom CW!
+ * - Cinematic Slipcase Fly-Out + 60fps Canvas Colored Comet-Trail Assembly Animation on entry & deck switch!
+ * - Smooth rAF drag-inertia & wheel orbit, hover pop-out, horizontal prismatic astrolabe floor
  */
 export function OrbitRingGallery({
   decks,
@@ -43,17 +66,25 @@ export function OrbitRingGallery({
 }: OrbitRingGalleryProps) {
   const isGallery = theme === 'gallery'
   const stageRef = useRef<HTMLDivElement | null>(null)
-  const cylinderRef = useRef<HTMLDivElement | null>(null)
+  const worldRef = useRef<HTMLDivElement | null>(null)
+  const tierTopRef = useRef<HTMLDivElement | null>(null)
+  const tierMidRef = useRef<HTMLDivElement | null>(null)
+  const tierBotRef = useRef<HTMLDivElement | null>(null)
+  const trailCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null)
   const [autoSpin, setAutoSpin] = useState(true)
   const [cameraMode, setCameraMode] = useState<'close' | 'standard' | 'wide'>('standard')
   const [hoveredEntry, setHoveredEntry] = useState<RingEntry | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [launchKey, setLaunchKey] = useState(1)
+  const [assembling, setAssembling] = useState(true)
 
-  // Smooth rAF physics state kept in refs for 60fps zero-re-render spinning
-  const rotYRef = useRef(0)
-  const velYRef = useRef(0)
+  // Independent 3-tier angular velocities & rotations for true counter-rotating cylinder!
+  const rotTopRef = useRef(0)
+  const rotMidRef = useRef(0)
+  const rotBotRef = useRef(0)
+  const velUserRef = useRef(0)
   const pitchXRef = useRef(-4)
   const targetPitchXRef = useRef(-4)
   const draggingRef = useRef(false)
@@ -71,87 +102,289 @@ export function OrbitRingGallery({
     hoveredRef.current = Boolean(hoveredEntry)
   }, [hoveredEntry])
 
-  // Build circular 3D ring placements
-  const { entries, isMultiTier, cardW, cardH, baseCameraZ } = useMemo(() => {
-    const flat: Array<{ item: VaultItem; deck: SeedDeck; itemIndex: number }> = []
-    const targetDecks = selectedDeckId
-      ? decks.filter((d) => d.id === selectedDeckId)
-      : decks
+  // Build circular 3D ring placements grouped into 3 counter-rotating tiers
+  const { entries, topEntries, midEntries, botEntries, isMultiTier, cardW, cardH, baseCameraZ } =
+    useMemo(() => {
+      const flat: Array<{ item: VaultItem; deck: SeedDeck; itemIndex: number }> = []
+      const targetDecks = selectedDeckId ? decks.filter((d) => d.id === selectedDeckId) : decks
 
-    for (const d of targetDecks) {
-      d.items.forEach((item, itemIndex) => flat.push({ item, deck: d, itemIndex }))
-    }
-
-    const total = flat.length
-    if (total === 0) {
-      return { entries: [] as RingEntry[], isMultiTier: false, cardW: 160, cardH: 210, baseCameraZ: -180 }
-    }
-
-    // Single deck or <= 16 cards -> Dramatic 1-tier eye-level 360-deg ring of large cards
-    if (total <= 16) {
-      const w = 186
-      const h = 248
-      const circumference = Math.max(total, 6) * (w + 34)
-      const r = Math.max(360, Math.min(640, Math.round(circumference / (2 * Math.PI))))
-      const placed: RingEntry[] = flat.map((f, idx) => ({
-        ...f,
-        tier: 0,
-        angleDeg: (idx / total) * 360,
-        radius: r,
-        yOffset: 0,
-      }))
-      return { entries: placed, isMultiTier: false, cardW: w, cardH: h, baseCameraZ: -(r - 220) }
-    }
-
-    // Full vault (17+ cards) -> Architectural 3-tier 360-deg cylindrical gallery wall!
-    const w = 132
-    const h = 172
-    const perTier = Math.ceil(total / 3)
-    const circumference = Math.max(perTier, 10) * (w + 26)
-    const r = Math.max(460, Math.min(680, Math.round(circumference / (2 * Math.PI))))
-    const tierY = [-188, 0, 188]
-    const tierPhase = [0, 180 / perTier, 90 / perTier]
-
-    const placed: RingEntry[] = flat.map((f, idx) => {
-      const tierIdx = idx % 3
-      const slotInTier = Math.floor(idx / 3)
-      const countInTier = Math.ceil((total - tierIdx) / 3)
-      const angleDeg = (slotInTier / Math.max(1, countInTier)) * 360 + tierPhase[tierIdx]
-      return {
-        ...f,
-        tier: tierIdx - 1,
-        angleDeg,
-        radius: r,
-        yOffset: tierY[tierIdx],
+      for (const d of targetDecks) {
+        d.items.forEach((item, itemIndex) => flat.push({ item, deck: d, itemIndex }))
       }
-    })
 
-    return { entries: placed, isMultiTier: true, cardW: w, cardH: h, baseCameraZ: -(r - 120) }
-  }, [decks, selectedDeckId])
+      const total = flat.length
+      if (total === 0) {
+        return {
+          entries: [] as RingEntry[],
+          topEntries: [] as RingEntry[],
+          midEntries: [] as RingEntry[],
+          botEntries: [] as RingEntry[],
+          isMultiTier: false,
+          cardW: 160,
+          cardH: 210,
+          baseCameraZ: -180,
+        }
+      }
+
+      if (total <= 16) {
+        const w = 186
+        const h = 248
+        const circumference = Math.max(total, 6) * (w + 34)
+        const r = Math.max(360, Math.min(640, Math.round(circumference / (2 * Math.PI))))
+        const placed: RingEntry[] = flat.map((f, idx) => ({
+          ...f,
+          globalIdx: idx,
+          tier: 0,
+          angleDeg: (idx / total) * 360,
+          radius: r,
+          yOffset: 0,
+        }))
+        return {
+          entries: placed,
+          topEntries: [] as RingEntry[],
+          midEntries: placed,
+          botEntries: [] as RingEntry[],
+          isMultiTier: false,
+          cardW: w,
+          cardH: h,
+          baseCameraZ: -(r - 220),
+        }
+      }
+
+      const w = 132
+      const h = 172
+      const perTier = Math.ceil(total / 3)
+      const circumference = Math.max(perTier, 10) * (w + 26)
+      const r = Math.max(460, Math.min(680, Math.round(circumference / (2 * Math.PI))))
+      const tierY: Record<-1 | 0 | 1, number> = { '-1': -188, 0: 0, 1: 188 }
+      const tierPhase: Record<-1 | 0 | 1, number> = {
+        '-1': 0,
+        0: 180 / perTier,
+        1: 90 / perTier,
+      }
+
+      const placed: RingEntry[] = flat.map((f, idx) => {
+        const tierNum = ((idx % 3) - 1) as -1 | 0 | 1
+        const slotInTier = Math.floor(idx / 3)
+        const countInTier = Math.ceil((total - (idx % 3)) / 3)
+        const angleDeg = (slotInTier / Math.max(1, countInTier)) * 360 + tierPhase[tierNum]
+        return {
+          ...f,
+          globalIdx: idx,
+          tier: tierNum,
+          angleDeg,
+          radius: r,
+          yOffset: tierY[tierNum],
+        }
+      })
+
+      return {
+        entries: placed,
+        topEntries: placed.filter((e) => e.tier === -1),
+        midEntries: placed.filter((e) => e.tier === 0),
+        botEntries: placed.filter((e) => e.tier === 1),
+        isMultiTier: true,
+        cardW: w,
+        cardH: h,
+        baseCameraZ: -(r - 120),
+      }
+    }, [decks, selectedDeckId])
 
   useEffect(() => {
     const offset = cameraMode === 'close' ? 160 : cameraMode === 'wide' ? -240 : 0
     cameraZRef.current = baseCameraZ + offset
   }, [baseCameraZ, cameraMode])
 
-  // 60fps 3D Cylinder Orbit Animation Loop
+  // Trigger dramatic fly-out comet-trail assembly whenever entering 3D Ring, switching deck, or replaying!
+  useEffect(() => {
+    setAssembling(true)
+    vaultAudio.playBlindBoxShuffle()
+    const settleTimer = window.setTimeout(() => setAssembling(false), 120)
+    const canvas = trailCanvasRef.current
+    const stage = stageRef.current
+    if (!canvas || !stage || entries.length === 0) {
+      return () => window.clearTimeout(settleTimer)
+    }
+
+    const rect = stage.getBoundingClientRect()
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const cw = Math.max(320, rect.width)
+    const ch = Math.max(320, rect.height)
+    canvas.width = Math.round(cw * dpr)
+    canvas.height = Math.round(ch * dpr)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return () => window.clearTimeout(settleTimer)
+
+    // Launch origins: 3 bottom slipcase energy fountains
+    const origins = [
+      { x: cw * 0.32, y: ch * 0.94 },
+      { x: cw * 0.5, y: ch * 0.96 },
+      { x: cw * 0.68, y: ch * 0.94 },
+    ]
+
+    const comets: CometParticle[] = entries.map((entry, idx) => {
+      const origin = origins[idx % origins.length]
+      const rad = (entry.angleDeg * Math.PI) / 180
+      const endX = cw * 0.5 + Math.sin(rad) * Math.min(cw * 0.44, 480)
+      const endY = ch * 0.5 + entry.yOffset * 0.85 - Math.cos(rad) * 32
+      const spiralSide = idx % 2 === 0 ? 1 : -1
+      const ctrlX = (origin.x + endX) * 0.5 + spiralSide * (110 + (idx % 5) * 34)
+      const ctrlY = Math.min(origin.y, endY) - 90 - (idx % 4) * 30
+      return {
+        startX: origin.x,
+        startY: origin.y,
+        ctrlX,
+        ctrlY,
+        endX,
+        endY,
+        delay: Math.min(620, idx * 11),
+        duration: 880 + (idx % 5) * 65,
+        color: entry.item.ambientHex,
+        trail: [],
+      }
+    })
+
+    const t0 = performance.now()
+    let rafId = 0
+
+    const drawFrame = (now: number) => {
+      const elapsed = now - t0
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, cw, ch)
+
+      // Bottom slipcase launch portal burst during first 900ms
+      if (elapsed < 1050) {
+        const portalAlpha = Math.max(0, 1 - elapsed / 1050)
+        for (const orig of origins) {
+          const g = ctx.createRadialGradient(orig.x, orig.y, 4, orig.x, orig.y, 120 * portalAlpha + 30)
+          g.addColorStop(0, `rgba(255, 236, 178, ${(portalAlpha * 0.65).toFixed(3)})`)
+          g.addColorStop(0.45, `rgba(108, 224, 255, ${(portalAlpha * 0.34).toFixed(3)})`)
+          g.addColorStop(1, 'rgba(0,0,0,0)')
+          ctx.fillStyle = g
+          ctx.beginPath()
+          ctx.arc(orig.x, orig.y, 150, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+
+      ctx.globalCompositeOperation = isGallery ? 'source-over' : 'lighter'
+      let anyActive = false
+
+      for (const c of comets) {
+        const localT = (elapsed - c.delay) / c.duration
+        if (localT < 0) {
+          anyActive = true
+          continue
+        }
+        const clamped = Math.min(1, localT)
+        const eased = easeOutExpo(clamped)
+        const x = quadBezier(c.startX, c.ctrlX, c.endX, eased)
+        const y = quadBezier(c.startY, c.ctrlY, c.endY, eased)
+
+        if (localT <= 1.02) {
+          anyActive = true
+          c.trail.push({ x, y, alpha: 1 })
+          if (c.trail.length > 18) c.trail.shift()
+        } else if (c.trail.length > 0) {
+          anyActive = true
+          c.trail.shift()
+        }
+
+        // Decay & render glowing comet ribbon trail
+        if (c.trail.length >= 2) {
+          for (let i = 1; i < c.trail.length; i++) {
+            const p0 = c.trail[i - 1]
+            const p1 = c.trail[i]
+            const frac = i / c.trail.length
+            const fade = localT > 1 ? Math.max(0, 1 - (localT - 1) * 2.8) : 1
+            const alpha = frac * frac * fade * (isGallery ? 0.55 : 0.82)
+            if (alpha <= 0.01) continue
+            ctx.strokeStyle = c.color
+            ctx.globalAlpha = alpha
+            ctx.lineWidth = 1.2 + frac * 3.8
+            ctx.lineCap = 'round'
+            ctx.beginPath()
+            ctx.moveTo(p0.x, p0.y)
+            ctx.lineTo(p1.x, p1.y)
+            ctx.stroke()
+          }
+
+          // Bright luminous comet head + tiny starlight flare while in flight
+          if (localT <= 1.05) {
+            const head = c.trail[c.trail.length - 1]
+            const headAlpha = Math.max(0, 1 - Math.max(0, localT - 0.78) * 3.8)
+            ctx.globalAlpha = headAlpha * (isGallery ? 0.7 : 0.95)
+            ctx.fillStyle = '#FFF7DE'
+            ctx.beginPath()
+            ctx.arc(head.x, head.y, 3.2, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+      }
+
+      // Grand completion shockwave ring across the 3D cylinder around 1100..1750ms
+      if (elapsed > 920 && elapsed < 1780) {
+        anyActive = true
+        const p = (elapsed - 920) / 860
+        const rWave = 60 + easeOutExpo(p) * Math.max(cw, ch) * 0.44
+        ctx.globalAlpha = (1 - p) * (isGallery ? 0.35 : 0.55)
+        ctx.strokeStyle = '#F3D28A'
+        ctx.lineWidth = 2.2 * (1 - p) + 0.5
+        ctx.beginPath()
+        ctx.ellipse(cw * 0.5, ch * 0.52, rWave, rWave * 0.34, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+
+      ctx.globalAlpha = 1
+      ctx.globalCompositeOperation = 'source-over'
+
+      if (anyActive && elapsed < 2200) {
+        rafId = window.requestAnimationFrame(drawFrame)
+      } else {
+        ctx.clearRect(0, 0, cw, ch)
+      }
+    }
+
+    rafId = window.requestAnimationFrame(drawFrame)
+    return () => {
+      window.clearTimeout(settleTimer)
+      window.cancelAnimationFrame(rafId)
+    }
+  }, [entries, launchKey, isGallery])
+
+  // 60fps 3-Tier Counter-Rotating Orbit Physics Loop!
   useEffect(() => {
     let rafId = 0
     const loop = () => {
       if (!draggingRef.current) {
-        rotYRef.current += velYRef.current
-        velYRef.current *= 0.93
-        if (Math.abs(velYRef.current) < 0.004) velYRef.current = 0
+        // User kinetic inertia drives center directly, top & bottom counter-glide smoothly!
+        rotMidRef.current += velUserRef.current
+        rotTopRef.current -= velUserRef.current * 0.62
+        rotBotRef.current -= velUserRef.current * 0.68
+
+        velUserRef.current *= 0.93
+        if (Math.abs(velUserRef.current) < 0.004) velUserRef.current = 0
 
         if (autoSpinRef.current && !hoveredRef.current) {
-          rotYRef.current += 0.14
+          // Distinct counter-rotating orbital directions: Top CW, Middle CCW, Bottom CW!
+          rotTopRef.current += 0.17
+          rotMidRef.current -= 0.22
+          rotBotRef.current += 0.19
         }
       }
       pitchXRef.current += (targetPitchXRef.current - pitchXRef.current) * 0.08
 
-      const cyl = cylinderRef.current
-      if (cyl) {
-        cyl.style.transform = `translate3d(0, 0, ${cameraZRef.current}px) rotateX(${pitchXRef.current.toFixed(2)}deg) rotateY(${rotYRef.current.toFixed(2)}deg)`
+      if (worldRef.current) {
+        worldRef.current.style.transform = `translate3d(0, 0, ${cameraZRef.current}px) rotateX(${pitchXRef.current.toFixed(2)}deg)`
+      }
+      if (tierTopRef.current) {
+        tierTopRef.current.style.transform = `rotateY(${rotTopRef.current.toFixed(2)}deg)`
+      }
+      if (tierMidRef.current) {
+        tierMidRef.current.style.transform = `rotateY(${rotMidRef.current.toFixed(2)}deg)`
+      }
+      if (tierBotRef.current) {
+        tierBotRef.current.style.transform = `rotateY(${rotBotRef.current.toFixed(2)}deg)`
       }
       rafId = window.requestAnimationFrame(loop)
     }
@@ -159,14 +392,14 @@ export function OrbitRingGallery({
     return () => window.cancelAnimationFrame(rafId)
   }, [])
 
-  // Non-passive wheel listener to spin the 3D ring smoothly
+  // Non-passive wheel listener to spin the counter-rotating rings smoothly
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
-      velYRef.current += delta * 0.014
+      velUserRef.current += delta * 0.014
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -176,7 +409,7 @@ export function OrbitRingGallery({
     draggingRef.current = true
     movedRef.current = false
     lastXRef.current = e.clientX
-    velYRef.current = 0
+    velUserRef.current = 0
     setIsDragging(true)
   }
 
@@ -192,8 +425,10 @@ export function OrbitRingGallery({
     lastXRef.current = e.clientX
     if (Math.abs(dx) > 2) movedRef.current = true
     const step = dx * 0.24
-    rotYRef.current += step
-    velYRef.current = step * 0.65
+    rotMidRef.current += step
+    rotTopRef.current -= step * 0.62
+    rotBotRef.current -= step * 0.68
+    velUserRef.current = step * 0.65
   }
 
   const handlePointerUp = () => {
@@ -201,21 +436,96 @@ export function OrbitRingGallery({
     setIsDragging(false)
   }
 
+  const renderRingCards = (list: RingEntry[]) =>
+    list.map((entry) => {
+      const isHovered = hoveredEntry?.item.id === entry.item.id
+      const popZ = isHovered ? 38 : 0
+      const launchDelay = Math.min(580, entry.globalIdx * 11)
+
+      // During initial slipcase fly-out frame, cards start clustered at bottom slipcase portal and spiral out!
+      const transformStr = assembling
+        ? `rotateY(${(entry.angleDeg - 75).toFixed(1)}deg) translate3d(0, 390px, 40px) rotateX(48deg) scale(0.16)`
+        : `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) scale(${isHovered ? 1.13 : 1})`
+
+      return (
+        <button
+          key={`${launchKey}-${entry.item.id}`}
+          type="button"
+          onMouseEnter={() => {
+            setHoveredEntry(entry)
+            onHoverAmbient(entry.item.ambientHex)
+            vaultAudio.playCardBrush(0.96)
+          }}
+          onMouseLeave={() => {
+            setHoveredEntry((curr) => (curr?.item.id === entry.item.id ? null : curr))
+            onHoverAmbient(null)
+          }}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (movedRef.current) return
+            vaultAudio.playSlipcaseSlide()
+            onOpenDirectCard(entry.deck.id, entry.itemIndex)
+          }}
+          style={{
+            width: `${cardW}px`,
+            height: `${cardH}px`,
+            marginLeft: `${-cardW / 2}px`,
+            marginTop: `${-cardH / 2}px`,
+            transform: transformStr,
+            opacity: assembling ? 0.12 : 1,
+            transition: assembling
+              ? 'none'
+              : `transform 980ms cubic-bezier(0.16, 1, 0.3, 1) ${launchDelay}ms, opacity 540ms ease ${launchDelay}ms, box-shadow 260ms ease`,
+            borderColor: isHovered ? '#FFF2C2' : isGallery ? 'rgba(20,19,18,0.82)' : `${entry.item.ambientHex}88`,
+            boxShadow: isHovered
+              ? isGallery
+                ? `0 22px 36px rgba(18,16,14,0.34), 0 0 0 2px ${entry.item.ambientHex}`
+                : `0 24px 44px rgba(0,0,0,0.88), 0 0 28px ${entry.item.ambientHex}aa, 0 0 0 1.5px #FFF0B8`
+              : isGallery
+                ? '0 12px 24px rgba(18,16,14,0.18)'
+                : `0 16px 32px rgba(0,0,0,0.72), 0 0 12px ${entry.item.ambientHex}28`,
+          }}
+          className={`absolute top-0 left-0 overflow-hidden rounded-[12px] border text-left focus:outline-none ${
+            isGallery ? 'bg-[#141312]' : 'bg-[#16120E]'
+          }`}
+          title={`${entry.item.title} · ${entry.deck.titleZh}`}
+        >
+          <img
+            src={entry.item.thumbUrl}
+            alt={entry.item.title}
+            loading="lazy"
+            draggable={false}
+            className="h-full w-full object-cover"
+          />
+          <div
+            className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/84 via-black/36 to-transparent px-2.5 pt-6 pb-2 transition-opacity duration-200 ${
+              isHovered ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <p className="font-editorial truncate text-[12px] font-medium text-[#F8F3EA]">
+              {entry.item.title}
+            </p>
+          </div>
+        </button>
+      )
+    })
+
   const ink = isGallery ? 'text-[#141312]' : 'text-[#F6F0E6]'
   const muted = isGallery ? 'text-[#2B2825]/60' : 'text-[#E7DAC6]/60'
 
   return (
     <section className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 pt-3 pb-10 sm:px-10">
-      {/* Header Row: Title + Single-Deck / Full-Vault Ring Selector */}
+      {/* Header Row */}
       <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
         <div>
           <p className={`font-mono-tech text-[10.5px] tracking-[0.2em] uppercase ${muted}`}>
-            3D ORBIT RING WALL · 3D 环幕照片墙（{entries.length} 张藏品环绕成圈）
+            3D ORBIT RING WALL · {isMultiTier ? '上顺 · 中逆 · 下顺三层交错环幕' : '360° 单盒星环照片墙'}（
+            {entries.length} 张）
           </p>
           <h2
             className={`font-editorial mt-1 text-[24px] font-medium tracking-[0.06em] sm:text-[28px] ${ink}`}
           >
-            {isMultiTier ? '三层环幕，步入光影圆阵' : '单盒星环，360° 环视赏画'}
+            {isMultiTier ? '三层逆向环幕，流光出盒成阵' : '单盒星环，360° 环视赏画'}
           </h2>
         </div>
 
@@ -277,7 +587,7 @@ export function OrbitRingGallery({
         } ${
           isGallery
             ? 'border-[#141312]/14 bg-[#F6F5F0] shadow-[inset_0_0_80px_rgba(20,18,16,0.05)]'
-            : 'border-[#E6C792]/16 bg-[#0A0908] shadow-[inset_0_0_120px_rgba(0,0,0,0.88)]'
+            : 'border-[#E6C792]/16 bg-[#09080A] shadow-[inset_0_0_120px_rgba(0,0,0,0.88)]'
         }`}
         style={{ perspective: '1320px' }}
       >
@@ -288,103 +598,75 @@ export function OrbitRingGallery({
             background: hoveredEntry
               ? isGallery
                 ? `radial-gradient(circle at 50% 48%, ${hoveredEntry.item.ambientHex}20 0%, transparent 64%)`
-                : `radial-gradient(circle at 50% 48%, ${hoveredEntry.item.ambientHex}32 0%, transparent 66%)`
+                : `radial-gradient(circle at 50% 48%, ${hoveredEntry.item.ambientHex}38 0%, transparent 66%)`
               : isGallery
                 ? 'radial-gradient(circle at 50% 48%, rgba(255,255,255,0.92) 0%, transparent 72%)'
-                : 'radial-gradient(circle at 50% 48%, rgba(212,175,114,0.11) 0%, transparent 68%)',
+                : 'radial-gradient(circle at 50% 48%, rgba(114,178,246,0.14) 0%, rgba(212,175,114,0.08) 40%, transparent 72%)',
           }}
         />
 
-        {/* Rotating 3D Cylinder World */}
+        {/* 60fps Canvas Colored Comet-Trail Fly-Out Layer */}
+        <canvas
+          ref={trailCanvasRef}
+          className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+        />
+
+        {/* Tilted 3D World Holding 3 Independent Counter-Rotating Tiers */}
         <div
-          ref={cylinderRef}
+          ref={worldRef}
           className="absolute top-1/2 left-1/2 h-0 w-0"
           style={{
             transformStyle: 'preserve-3d',
-            transform: `translate3d(0, 0, ${baseCameraZ}px) rotateX(-4deg) rotateY(0deg)`,
+            transform: `translate3d(0, 0, ${baseCameraZ}px) rotateX(-4deg)`,
           }}
         >
-          {/* Horizontal Celestial Astrolabe Floor Ring Inside the Cylinder */}
+          {/* Horizontal Prismatic Celestial Astrolabe Floor Inside the Cylinder */}
           <div
             className="pointer-events-none absolute top-0 left-0"
             style={{
               transform: `translate(-50%, -50%) translateY(${isMultiTier ? 295 : 165}px) rotateX(90deg)`,
-              opacity: isGallery ? 0.55 : 0.72,
+              opacity: isGallery ? 0.62 : 0.85,
             }}
           >
             <CelestialAstrolabeSvg
-              accentHex="#DFBD82"
-              ambientHex={hoveredEntry?.item.ambientHex ?? '#7BA8E8'}
+              accentHex="#F5D38A"
+              ambientHex={hoveredEntry?.item.ambientHex ?? '#68DBFF'}
               theme={theme}
-              size={720}
+              size={760}
+              vibrant
             />
           </div>
 
-          {/* All Artworks Positioned Along the 360-deg Cylinder */}
-          {entries.map((entry) => {
-            const isHovered = hoveredEntry?.item.id === entry.item.id
-            const popZ = isHovered ? 38 : 0
+          {/* TIER TOP (-1): Rotates CLOCKWISE */}
+          {topEntries.length > 0 && (
+            <div
+              ref={tierTopRef}
+              className="absolute top-0 left-0 h-0 w-0"
+              style={{ transformStyle: 'preserve-3d' }}
+            >
+              {renderRingCards(topEntries)}
+            </div>
+          )}
 
-            return (
-              <button
-                key={entry.item.id}
-                type="button"
-                onMouseEnter={() => {
-                  setHoveredEntry(entry)
-                  onHoverAmbient(entry.item.ambientHex)
-                  vaultAudio.playCardBrush(0.96)
-                }}
-                onMouseLeave={() => {
-                  setHoveredEntry((curr) => (curr?.item.id === entry.item.id ? null : curr))
-                  onHoverAmbient(null)
-                }}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  if (movedRef.current) return
-                  vaultAudio.playSlipcaseSlide()
-                  onOpenDirectCard(entry.deck.id, entry.itemIndex)
-                }}
-                style={{
-                  width: `${cardW}px`,
-                  height: `${cardH}px`,
-                  marginLeft: `${-cardW / 2}px`,
-                  marginTop: `${-cardH / 2}px`,
-                  transform: `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) scale(${isHovered ? 1.12 : 1})`,
-                  transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease',
-                  boxShadow: isHovered
-                    ? isGallery
-                      ? `0 22px 36px rgba(18,16,14,0.34), 0 0 0 2px ${entry.item.ambientHex}`
-                      : `0 24px 44px rgba(0,0,0,0.88), 0 0 24px ${entry.item.ambientHex}88, 0 0 0 1.5px ${entry.item.ambientHex}`
-                    : isGallery
-                      ? '0 12px 24px rgba(18,16,14,0.18)'
-                      : '0 16px 32px rgba(0,0,0,0.72)',
-                }}
-                className={`absolute top-0 left-0 overflow-hidden rounded-[12px] border text-left focus:outline-none ${
-                  isGallery
-                    ? 'border-[#141312]/80 bg-[#141312]'
-                    : 'border-[#E9CB95]/32 bg-[#16120E]'
-                }`}
-                title={`${entry.item.title} · ${entry.deck.titleZh}`}
-              >
-                <img
-                  src={entry.item.thumbUrl}
-                  alt={entry.item.title}
-                  loading="lazy"
-                  draggable={false}
-                  className="h-full w-full object-cover"
-                />
-                <div
-                  className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/84 via-black/36 to-transparent px-2.5 pt-6 pb-2 transition-opacity duration-200 ${
-                    isHovered ? 'opacity-100' : 'opacity-0'
-                  }`}
-                >
-                  <p className="font-editorial truncate text-[12px] font-medium text-[#F8F3EA]">
-                    {entry.item.title}
-                  </p>
-                </div>
-              </button>
-            )
-          })}
+          {/* TIER MIDDLE (0): Rotates COUNTER-CLOCKWISE */}
+          <div
+            ref={tierMidRef}
+            className="absolute top-0 left-0 h-0 w-0"
+            style={{ transformStyle: 'preserve-3d' }}
+          >
+            {renderRingCards(midEntries)}
+          </div>
+
+          {/* TIER BOTTOM (+1): Rotates CLOCKWISE */}
+          {botEntries.length > 0 && (
+            <div
+              ref={tierBotRef}
+              className="absolute top-0 left-0 h-0 w-0"
+              style={{ transformStyle: 'preserve-3d' }}
+            >
+              {renderRingCards(botEntries)}
+            </div>
+          )}
         </div>
 
         {/* Bottom-Left Floating Active Artwork Plaque */}
@@ -425,7 +707,7 @@ export function OrbitRingGallery({
                   : 'border-white/12 bg-black/55 text-[#E7DAC6]/72'
               }`}
             >
-              左右拖拽或滚轮旋转 3D 环幕 · 悬停暂缓并凸出 · 点击画作直达灯箱
+              上顺 / 中逆 / 下顺三层交错旋转 · 左右拖拽或滚轮加速 · 点击直达灯箱
             </div>
           )}
         </div>
@@ -441,8 +723,21 @@ export function OrbitRingGallery({
         >
           <button
             type="button"
+            onClick={() => setLaunchKey((k) => k + 1)}
+            className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] transition hover:bg-current/10"
+            title="重播藏品出盒拖尾飞入成环特效"
+          >
+            <Icon size={12}>
+              <polyline points="1 4 1 10 7 10" />
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+            </Icon>
+            <span>重播入场</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAutoSpin((v) => !v)}
-            className="flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] transition hover:bg-current/10"
+            className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] transition hover:bg-current/10"
           >
             <Icon size={12}>
               {autoSpin ? (

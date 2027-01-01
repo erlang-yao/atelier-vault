@@ -61,10 +61,11 @@ export function BlindBoxOverlay({
           }}
         >
           <CelestialAstrolabeSvg
-            accentHex="#DFBD82"
+            accentHex="#F5D38A"
             ambientHex={winner.ambientHex}
             theme={theme}
-            size={540}
+            size={560}
+            vibrant
           />
         </div>
         {cards.map((card, i) => {
@@ -122,13 +123,14 @@ export function BlindBoxOverlay({
                 : 'translate3d(0, 30px, -120px) scale(0.65) rotateY(160deg)',
             opacity: stage === 'reveal' ? 1 : 0,
             transition: 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease',
+            boxShadow: `0 0 42px ${winner.ambientHex}88, 0 28px 64px rgba(0,0,0,0.75)`,
           }}
-          className={`relative z-30 h-[310px] w-[228px] overflow-hidden rounded-[18px] border-2 shadow-[0_28px_64px_rgba(0,0,0,0.65)] ${
-            isGallery ? 'border-[#8B6A3C] bg-white' : 'border-[#EBD09F] bg-[#16120E]'
-          }`}
+          className="tarot-prismatic-border relative z-30 h-[316px] w-[234px]"
         >
-          <img src={winner.thumbUrl} alt={winner.title} className="h-full w-full object-cover" />
-          <div className="holo-foil-sheen" style={{ opacity: 0.72 }} />
+          <div className="tarot-glint-layer relative h-full w-full overflow-hidden rounded-[17px] bg-[#14100C]">
+            <img src={winner.thumbUrl} alt={winner.title} className="h-full w-full object-cover" />
+            <div className="holo-foil-sheen" style={{ opacity: 0.85 }} />
+          </div>
         </div>
       </div>
 

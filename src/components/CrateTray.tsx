@@ -762,43 +762,90 @@ export function CrateTray({
               </Icon>
             </button>
 
-            {/* Spinning Golden-Cyan Celestial Astrolabe Halo */}
+            {/* Multi-Layer Prismatic Cosmic God-Ray Backdrop + Spinning Magic Array */}
             {activeItem && (
-              <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-                <CelestialAstrolabeSvg
-                  accentHex={deck.accent}
-                  ambientHex={activeItem.ambientHex}
-                  theme={theme}
-                  size={490}
+              <>
+                <div
+                  className="pointer-events-none absolute top-1/2 left-1/2 h-[540px] w-[780px] -translate-x-1/2 -translate-y-1/2 blur-2xl transition-all duration-700"
+                  style={{
+                    background: isGallery
+                      ? `radial-gradient(ellipse 52% 48% at 50% 48%, ${activeItem.ambientHex}32 0%, rgba(120,165,255,0.12) 45%, transparent 74%)`
+                      : `radial-gradient(ellipse 54% 50% at 50% 48%, ${activeItem.ambientHex}58 0%, rgba(124,98,245,0.24) 38%, rgba(255,198,112,0.14) 60%, transparent 78%)`,
+                  }}
                 />
-              </div>
+                {/* Summoning Shockwave Ring on Every Card Change */}
+                <div
+                  key={`wave-${activeItem.id}`}
+                  className="tarot-shockwave-ring"
+                  style={{
+                    border: `2px solid ${activeItem.ambientHex}`,
+                    boxShadow: `0 0 28px ${activeItem.ambientHex}aa, inset 0 0 24px #ffe69b66`,
+                  }}
+                />
+                <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                  <CelestialAstrolabeSvg
+                    accentHex={deck.accent}
+                    ambientHex={activeItem.ambientHex}
+                    theme={theme}
+                    size={530}
+                    vibrant
+                  />
+                </div>
+              </>
             )}
 
-            {/* Elevated Hero Tarot Card Centered Inside the Astrolabe */}
+            {/* Elevated Prismatic Hero Tarot Card Centered Inside the Magic Array */}
             {activeItem && (
               <div
                 key={activeItem.id}
-                className="relative z-20 cursor-zoom-in transition-all duration-500"
+                className="tarot-summon-enter relative z-20 cursor-zoom-in"
                 style={{
-                  width: activeItem.width > activeItem.height * 1.15 ? 'min(460px, 78vw)' : '242px',
-                  height: activeItem.width > activeItem.height * 1.15 ? '290px' : '338px',
+                  width: activeItem.width > activeItem.height * 1.15 ? 'min(464px, 78vw)' : '248px',
+                  height: activeItem.width > activeItem.height * 1.15 ? '294px' : '344px',
                   filter: isGallery
-                    ? 'drop-shadow(0 22px 34px rgba(18,16,14,0.28))'
-                    : `drop-shadow(0 0 26px ${activeItem.ambientHex}55) drop-shadow(0 24px 44px rgba(0,0,0,0.85))`,
+                    ? `drop-shadow(0 20px 34px rgba(18,16,14,0.28)) drop-shadow(0 0 18px ${activeItem.ambientHex}44)`
+                    : `drop-shadow(0 0 34px ${activeItem.ambientHex}88) drop-shadow(0 0 16px rgba(255,232,165,0.45)) drop-shadow(0 24px 44px rgba(0,0,0,0.88))`,
                 }}
               >
-                <HoloCard
-                  item={activeItem}
-                  theme={theme}
-                  serialLabel={`${String(safeIndex + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
-                  enableTilt
-                  enableGyro
-                  autoPlayLive
-                  useFullRes
-                  showCaption
-                  className="h-full w-full"
-                  onClick={() => onOpenLightbox(safeIndex)}
-                />
+                {/* Animated Rainbow-Gold Prismatic Frame */}
+                <div className="tarot-prismatic-border relative h-full w-full">
+                  <div className="tarot-glint-layer relative h-full w-full overflow-hidden rounded-[18px]">
+                    <HoloCard
+                      item={activeItem}
+                      theme={theme}
+                      serialLabel={`${String(safeIndex + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
+                      enableTilt
+                      enableGyro
+                      autoPlayLive
+                      useFullRes
+                      showCaption
+                      className="h-full w-full"
+                      onClick={() => onOpenLightbox(safeIndex)}
+                    />
+                  </div>
+                </div>
+
+                {/* 4 Crisp Twinkling Diamond Starburst Glints on Card Corners */}
+                {[
+                  { cls: '-top-2.5 -left-2.5 star-twinkle-a', color: '#FFF7D6', size: 20 },
+                  { cls: '-top-2 -right-2.5 star-twinkle-b', color: activeItem.ambientHex, size: 18 },
+                  { cls: '-bottom-2 -left-2 star-twinkle-b', color: '#7DF3FF', size: 16 },
+                  { cls: '-bottom-2.5 -right-2.5 star-twinkle-a', color: '#FFD88A', size: 20 },
+                ].map((glint, gi) => (
+                  <svg
+                    key={gi}
+                    width={glint.size}
+                    height={glint.size}
+                    viewBox="-12 -12 24 24"
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute z-30 ${glint.cls}`}
+                  >
+                    <path
+                      d="M 0 -11 Q 0 0 11 0 Q 0 0 0 11 Q 0 0 -11 0 Q 0 0 0 -11 Z"
+                      fill={glint.color}
+                    />
+                  </svg>
+                ))}
               </div>
             )}
           </div>
@@ -858,21 +905,14 @@ export function CrateTray({
                       transform: `translate3d(calc(-50% + ${tx}px), ${arcDrop + liftY}px, 0) rotate(${rot}deg) scale(${sc})`,
                       transition:
                         'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 300ms ease, border-color 300ms ease',
+                      borderColor: isSelected ? '#FFF1BA' : `${card.ambientHex}cc`,
                       boxShadow: isSelected
-                        ? isGallery
-                          ? '0 18px 34px rgba(18,16,14,0.34)'
-                          : `0 18px 36px rgba(0,0,0,0.88), 0 0 18px ${card.ambientHex}77`
-                        : '0 12px 24px rgba(0,0,0,0.62)',
+                        ? `0 18px 36px rgba(0,0,0,0.88), 0 0 26px ${card.ambientHex}aa, 0 0 12px rgba(255,232,165,0.72)`
+                        : isHov
+                          ? `0 16px 30px rgba(0,0,0,0.8), 0 0 20px ${card.ambientHex}88`
+                          : `0 12px 24px rgba(0,0,0,0.68), 0 0 12px ${card.ambientHex}42`,
                     }}
-                    className={`absolute overflow-hidden rounded-[12px] border-[1.5px] focus:outline-none ${
-                      isSelected
-                        ? isGallery
-                          ? 'border-[#141312] bg-[#141312]'
-                          : 'border-[#F0D6A0] bg-[#1A1510]'
-                        : isGallery
-                          ? 'border-[#1C1916]/65 bg-[#1C1916]'
-                          : 'border-[#DFBD82]/55 bg-[#18130F]'
-                    }`}
+                    className="absolute overflow-hidden rounded-[12px] border-[2px] bg-[#16120E] focus:outline-none"
                   >
                     <img
                       src={card.thumbUrl}
@@ -880,6 +920,14 @@ export function CrateTray({
                       loading="lazy"
                       draggable={false}
                       className="h-full w-full object-cover"
+                    />
+                    {/* Colorful Prismatic Edge Glow Tint on Every Fan Card */}
+                    <div
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        background: `linear-gradient(135deg, ${card.ambientHex}38 0%, transparent 45%, rgba(255,232,165,0.22) 100%)`,
+                        mixBlendMode: 'screen',
+                      }}
                     />
                     <div
                       className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/82 via-black/32 to-transparent px-2 pt-5 pb-1.5 transition-opacity ${

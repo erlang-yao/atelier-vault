@@ -300,6 +300,144 @@ body,
   animation: astrolabe-cw 84s linear infinite;
 }
 
+.astrolabe-spin-fast-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: astrolabe-ccw 22s linear infinite;
+}
+
+/* Prismatic Rainbow-Gold Tarot Card Frame & Continuous Holo Sweep */
+@keyframes tarot-prism-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes tarot-glint-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.72;
+  }
+  52% {
+    transform: translateX(155%) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(155%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tarot-summon-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 52px, -40px) scale(0.84);
+    filter: brightness(1.65);
+  }
+  55% {
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes tarot-shockwave {
+  0% {
+    transform: translate(-50%, -50%) scale(0.42);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.38);
+    opacity: 0;
+  }
+}
+
+@keyframes star-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.82) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(18deg);
+  }
+}
+
+.tarot-prismatic-border {
+  padding: 2.5px;
+  border-radius: 20px;
+  background: linear-gradient(
+    125deg,
+    #ffe69b 0%,
+    #5cf2e2 22%,
+    #77b6ff 44%,
+    #d68cff 66%,
+    #ff9ec4 82%,
+    #ffe69b 100%
+  );
+  background-size: 260% 260%;
+  animation: tarot-prism-flow 5.5s ease-in-out infinite;
+}
+
+.tarot-summon-enter {
+  animation: tarot-summon-rise 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tarot-glint-layer::after {
+  content: '';
+  position: absolute;
+  top: -15%;
+  bottom: -15%;
+  width: 44%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 240, 190, 0.24) 28%,
+    rgba(130, 245, 255, 0.44) 50%,
+    rgba(225, 165, 255, 0.26) 72%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: tarot-glint-sweep 4.4s ease-in-out infinite;
+}
+
+.tarot-shockwave-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 420px;
+  height: 420px;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: tarot-shockwave 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.star-twinkle-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: star-twinkle 2.8s ease-in-out infinite;
+}
+
+.star-twinkle-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: star-twinkle 3.5s ease-in-out 0.9s infinite;
+}
+
 /* Custom sleek thin scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
