@@ -469,7 +469,6 @@ export function CrateTray({
                       autoPlayLive={isCenter}
                       useFullRes={isCenter}
                       showCaption={false}
-                      ornateFrame={isCenter}
                       className="h-full w-full"
                       onClick={() => {
                         if (isCenter) {

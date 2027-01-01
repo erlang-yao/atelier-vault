@@ -453,7 +453,6 @@ export function CollectorLightbox({
                 autoPlayLive={!livePaused && !flipped}
                 useFullRes
                 showCaption
-                ornateFrame
                 className="h-full w-full"
               />
             </div>
