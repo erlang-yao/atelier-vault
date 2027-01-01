@@ -94,7 +94,7 @@ export function OrbitRingGallery({
   const [hoveredEntry, setHoveredEntry] = useState<RingEntry | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [launchKey, setLaunchKey] = useState(1)
-  const [assembling, setAssembling] = useState(true)
+  const [assembling, setAssembling] = useState(() => !isMobileLiteMode())
 
   // Independent 3-tier angular velocities & rotations for true counter-rotating cylinder!
   const rotTopRef = useRef(0)
@@ -208,11 +208,17 @@ export function OrbitRingGallery({
 
   useEffect(() => {
     const offset = cameraMode === 'close' ? 160 : cameraMode === 'wide' ? -240 : 0
-    cameraZRef.current = baseCameraZ + offset
+    const mobilePullback = typeof window !== 'undefined' && window.innerWidth < 640 ? -340 : 0
+    cameraZRef.current = baseCameraZ + offset + mobilePullback
   }, [baseCameraZ, cameraMode])
 
   // Trigger epic cinema fly-out triple-layer comet-trail + shedding stardust assembly!
   useEffect(() => {
+    if (liteMode) {
+      // Keep mobile 3D ring immediately visible & interactive (no off-axis opacity:0.12 freeze on WebViews)
+      setAssembling(false)
+      return
+    }
     setAssembling(true)
     vaultAudio.playBlindBoxShuffle()
     const settleTimer = window.setTimeout(() => setAssembling(false), 180)
@@ -483,7 +489,7 @@ export function OrbitRingGallery({
       window.clearTimeout(settleTimer)
       window.cancelAnimationFrame(rafId)
     }
-  }, [entries, launchKey, isGallery])
+  }, [entries, launchKey, isGallery, liteMode])
 
   // 60fps 3-Tier Counter-Rotating Orbit Physics Loop!
   useEffect(() => {

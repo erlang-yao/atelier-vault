@@ -6,6 +6,7 @@ import {
   requestGyroPermission,
   type GyroStatus,
 } from '../utils/gyroTilt'
+import { isMobileLiteMode } from '../utils/mobilePerf'
 import { vaultAudio } from '../utils/vaultAudio'
 import {
   exportCroppedWallpaper,
@@ -89,6 +90,7 @@ export function CollectorLightbox({
   const [gyroSignalReceived, setGyroSignalReceived] = useState(false)
   const [gyroRecenterToken, setGyroRecenterToken] = useState(0)
   const [isTouchDevice] = useState<boolean>(() => isTouchCapableDevice())
+  const [liteMode] = useState<boolean>(() => isMobileLiteMode())
   const otherDecks = allDecks.filter((d) => d.id !== deck.id)
   const [draftTitle, setDraftTitle] = useState(item?.title ?? '')
   const [draftNote, setDraftNote] = useState(item ? getNote(item) : '')
@@ -256,12 +258,13 @@ export function CollectorLightbox({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between p-4 sm:p-7"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between p-3 sm:p-7"
       style={{
         background: isGallery
-          ? `radial-gradient(circle at 50% 44%, ${item.ambientHex}22 0%, rgba(246,245,240,0.96) 64%)`
-          : `radial-gradient(circle at 50% 44%, ${item.ambientHex}40 0%, rgba(10,8,7,0.95) 64%)`,
-        backdropFilter: 'blur(20px)',
+          ? `radial-gradient(circle at 50% 44%, ${item.ambientHex}22 0%, rgba(246,245,240,${liteMode ? '0.99' : '0.96'}) 64%)`
+          : `radial-gradient(circle at 50% 44%, ${item.ambientHex}${liteMode ? '2e' : '40'} 0%, rgba(10,8,7,${liteMode ? '0.985' : '0.95'}) 64%)`,
+        backdropFilter: liteMode ? undefined : 'blur(20px)',
+        WebkitBackdropFilter: liteMode ? undefined : 'blur(20px)',
       }}
       onClick={() => {
         if (downloadMenuOpen || moveMenuOpen) {
@@ -417,18 +420,18 @@ export function CollectorLightbox({
           </Icon>
         </button>
 
-        {/* Physical 3D 180-deg Paper-Flex Flip Card Container */}
+        {/* Physical 3D 180-deg Paper-Flex Flip Card Container (Flat safe face-swap on mobile WebKit to prevent blank card culling) */}
         <div
-          className={`holo-perspective ${flipPulsing ? 'flip-arc-pulse' : ''}`}
+          className={`${liteMode ? '' : 'holo-perspective'} ${flipPulsing && !liteMode ? 'flip-arc-pulse' : ''}`}
           onAnimationEnd={() => setFlipPulsing(false)}
           style={{
-            width: isLand ? 'min(820px, 84vw)' : 'min(450px, 84vw)',
-            height: isLand ? 'min(505px, 66vh)' : 'min(610px, 73vh)',
+            width: isLand ? 'min(820px, 88vw)' : 'min(450px, 88vw)',
+            height: isLand ? 'min(505px, 60vh)' : 'min(610px, 68vh)',
           }}
         >
-          <div className={`flip-inner ${flipped ? 'is-flipped' : ''}`}>
+          <div className={liteMode ? 'relative h-full w-full' : `flip-inner ${flipped ? 'is-flipped' : ''}`}>
             {/* Mid-Flip Glossy Paper Light Sweep (auto-unmounts after animation) */}
-            {sheenKey > 0 && (
+            {!liteMode && sheenKey > 0 && (
               <div
                 key={sheenKey}
                 onAnimationEnd={() => setSheenKey(0)}
@@ -438,10 +441,16 @@ export function CollectorLightbox({
 
             {/* FRONT FACE: Full-Res Holo Artwork + Live Photo */}
             <div
-              className={`flip-face ${
-                flipped ? 'pointer-events-none invisible' : 'pointer-events-auto visible'
-              }`}
-              style={{ transition: 'visibility 0s linear 0.36s' }}
+              className={
+                liteMode
+                  ? flipped
+                    ? 'hidden'
+                    : 'relative h-full w-full'
+                  : `flip-face ${
+                      flipped ? 'pointer-events-none invisible' : 'pointer-events-auto visible'
+                    }`
+              }
+              style={liteMode ? undefined : { transition: 'visibility 0s linear 0.36s' }}
             >
               <HoloCard
                 item={item}
@@ -459,14 +468,24 @@ export function CollectorLightbox({
 
             {/* BACK FACE: Embossed Collector's Colophon, 5-Color Swatch Palette, ComfyUI Recipe Pack & Notes */}
             <div
-              className={`flip-face flip-back flex flex-col justify-between overflow-hidden rounded-[18px] border p-5 shadow-2xl sm:p-6 ${
-                flipped ? 'pointer-events-auto visible z-20' : 'pointer-events-none invisible z-0'
-              } ${
-                isGallery
-                  ? 'border-[#141312]/18 bg-[#FFFFFF] text-[#141312]'
-                  : 'border-[#E6C792]/24 bg-[#16120E] text-[#F3ECE1]'
-              }`}
-              style={{ transition: 'visibility 0s linear 0.36s' }}
+              className={
+                liteMode
+                  ? flipped
+                    ? `relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[18px] border p-5 shadow-2xl ${
+                        isGallery
+                          ? 'border-[#141312]/18 bg-[#FFFFFF] text-[#141312]'
+                          : 'border-[#E6C792]/24 bg-[#16120E] text-[#F3ECE1]'
+                      }`
+                    : 'hidden'
+                  : `flip-face flip-back flex flex-col justify-between overflow-hidden rounded-[18px] border p-5 shadow-2xl sm:p-6 ${
+                      flipped ? 'pointer-events-auto visible z-20' : 'pointer-events-none invisible z-0'
+                    } ${
+                      isGallery
+                        ? 'border-[#141312]/18 bg-[#FFFFFF] text-[#141312]'
+                        : 'border-[#E6C792]/24 bg-[#16120E] text-[#F3ECE1]'
+                    }`
+              }
+              style={liteMode ? undefined : { transition: 'visibility 0s linear 0.36s' }}
             >
               {/* Engraved Inner Hairline */}
               <div

@@ -1,43 +1,14 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BlindBoxOverlay } from './components/BlindBoxOverlay'
+import { CollectorLightbox } from './components/CollectorLightbox'
+import { ColorConstellationView } from './components/ColorConstellationView'
+import { CrateTray } from './components/CrateTray'
+import { CreateDeckModal } from './components/CreateDeckModal'
+import { CuratorModal } from './components/CuratorModal'
+import { ExhibitionOverlay } from './components/ExhibitionOverlay'
 import { Icon } from './components/Icons'
+import { OrbitRingGallery } from './components/OrbitRingGallery'
 import { VaultShelf, type ShelfFilter } from './components/VaultShelf'
-import { lazyWithRetry } from './utils/lazyWithRetry'
-
-const BlindBoxOverlay = lazyWithRetry(
-  () => import('./components/BlindBoxOverlay').then((m) => ({ default: m.BlindBoxOverlay })),
-  'BlindBoxOverlay',
-)
-const CollectorLightbox = lazyWithRetry(
-  () => import('./components/CollectorLightbox').then((m) => ({ default: m.CollectorLightbox })),
-  'CollectorLightbox',
-)
-const ColorConstellationView = lazyWithRetry(
-  () =>
-    import('./components/ColorConstellationView').then((m) => ({
-      default: m.ColorConstellationView,
-    })),
-  'ColorConstellationView',
-)
-const CrateTray = lazyWithRetry(
-  () => import('./components/CrateTray').then((m) => ({ default: m.CrateTray })),
-  'CrateTray',
-)
-const CreateDeckModal = lazyWithRetry(
-  () => import('./components/CreateDeckModal').then((m) => ({ default: m.CreateDeckModal })),
-  'CreateDeckModal',
-)
-const CuratorModal = lazyWithRetry(
-  () => import('./components/CuratorModal').then((m) => ({ default: m.CuratorModal })),
-  'CuratorModal',
-)
-const ExhibitionOverlay = lazyWithRetry(
-  () => import('./components/ExhibitionOverlay').then((m) => ({ default: m.ExhibitionOverlay })),
-  'ExhibitionOverlay',
-)
-const OrbitRingGallery = lazyWithRetry(
-  () => import('./components/OrbitRingGallery').then((m) => ({ default: m.OrbitRingGallery })),
-  'OrbitRingGallery',
-)
 import { SEED_DECKS } from './data/seedCatalog'
 import {
   deleteCustomDeck,
@@ -1018,13 +989,6 @@ export default function App() {
 
       {/* Main View: Either Architectural Vault Shelf OR Opened 3D Crate Tray */}
       <main className="flex flex-1 flex-col">
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center py-24 text-[12px] tracking-[0.14em] opacity-55">
-              正在展开藏阁视图…
-            </div>
-          }
-        >
         {openDeck ? (
           <CrateTray
             deck={openDeck}
@@ -1099,11 +1063,9 @@ export default function App() {
             onNudgeDeck={handleNudgeDeck}
           />
         )}
-        </Suspense>
       </main>
 
       {/* Lightbox Modal (3D Tilt + Live Photo + 180-deg Card-Back Flip + Recipe + Wallpaper Crop) */}
-      <Suspense fallback={null}>
       {openDeck && lightboxIndex !== null && openDeck.items[lightboxIndex] && (
         <CollectorLightbox
           deck={openDeck}
@@ -1192,7 +1154,6 @@ export default function App() {
           onClose={() => setCuratorModalOpen(false)}
         />
       )}
-      </Suspense>
 
       {/* Ephemeral Toast Notification (Top Floating Pill — never overlaps bottom dock) */}
       {toast && (

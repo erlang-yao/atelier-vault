@@ -1,5 +1,5 @@
-/* Resilient offline-first cache for Atelier Vault v2 (guards against stale chunk black screens) */
-const CACHE_NAME = 'atelier-vault-static-v2'
+/* Atelier Vault SW v3: Network-first for HTML/JS/CSS (zero stale-chunk black screens), cache-first for WebP images */
+const CACHE_NAME = 'atelier-vault-static-v3'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -29,39 +29,41 @@ self.addEventListener('fetch', (event) => {
   // Skip video files & range requests so mobile Safari streaming never breaks
   if (req.headers.has('range') || url.pathname.endsWith('.mp4')) return
 
-  // Navigation / HTML: always network-first so new GitHub Pages deploys apply immediately
-  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
+  const isHtml = req.mode === 'navigate' || url.pathname.endsWith('.html')
+  const isCode = url.pathname.endsWith('.js') || url.pathname.endsWith('.css')
+  const isImage =
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.jpg')
+
+  // HTML, JS, CSS: always fetch fresh from network so deploys apply immediately (offline fallback to cache)
+  if (isHtml || isCode) {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.ok && res.status === 200) {
-            const copy = res.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {})
+            const ct = res.headers.get('content-type') || ''
+            if (isHtml || !ct.includes('text/html')) {
+              const copy = res.clone()
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {})
+            }
           }
           return res
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html'))),
+        .catch(() => caches.match(req).then((hit) => hit || (isHtml ? caches.match('./index.html') : Response.error()))),
     )
     return
   }
 
-  // Verify MIME type before caching JS/CSS/WebP so a 404/HTML fallback never poisons the cache
-  const isScript = url.pathname.endsWith('.js')
-  const isStyle = url.pathname.endsWith('.css')
-  const isImage = url.pathname.endsWith('.webp') || url.pathname.endsWith('.png') || url.pathname.endsWith('.jpg')
-
-  if (isScript || isStyle || isImage) {
+  // Static artwork images: cache-first for fast instant browsing
+  if (isImage) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached
         return fetch(req).then((res) => {
           if (res && res.ok && res.status === 200) {
             const ct = res.headers.get('content-type') || ''
-            const looksValid =
-              (isScript && !ct.includes('text/html')) ||
-              (isStyle && !ct.includes('text/html')) ||
-              (isImage && ct.startsWith('image/'))
-            if (looksValid) {
+            if (ct.startsWith('image/')) {
               const copy = res.clone()
               caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {})
             }

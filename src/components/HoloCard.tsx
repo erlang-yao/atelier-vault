@@ -43,6 +43,7 @@ export function HoloCard({
   onGyroSignal,
 }: HoloCardProps) {
   const stageRef = useRef<HTMLDivElement | null>(null)
+  const fullImgRef = useRef<HTMLImageElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const pointerActiveRef = useRef(false)
   const gyroRecenterRef = useRef<(() => void) | null>(null)
@@ -53,7 +54,12 @@ export function HoloCard({
   const [fullResLoaded, setFullResLoaded] = useState(false)
 
   useEffect(() => {
-    setFullResLoaded(false)
+    const el = fullImgRef.current
+    if (el && el.complete && el.naturalWidth > 0) {
+      setFullResLoaded(true)
+    } else {
+      setFullResLoaded(false)
+    }
   }, [item.imageUrl])
 
   const shouldPlayVideo =
@@ -184,11 +190,13 @@ export function HoloCard({
 
         {/* Base Artwork Image */}
         <img
+          ref={fullImgRef}
           src={useFullRes ? item.imageUrl : item.thumbUrl}
           alt={item.title}
           loading={useFullRes ? 'eager' : 'lazy'}
           draggable={false}
           onLoad={() => setFullResLoaded(true)}
+          onError={() => setFullResLoaded(false)}
           className={`relative h-full w-full object-cover transition-opacity duration-200 ${
             useFullRes && item.thumbUrl !== item.imageUrl && !fullResLoaded
               ? 'opacity-0'

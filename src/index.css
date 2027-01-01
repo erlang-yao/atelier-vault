@@ -32,6 +32,15 @@ body,
   display: none;
 }
 
+.is-mobile-lite .holo-tilt-stage {
+  transform-style: flat !important;
+  will-change: auto;
+}
+
+.is-mobile-lite .flip-inner {
+  transform-style: flat !important;
+}
+
 .font-editorial {
   font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, "Times New Roman", serif;
 }
