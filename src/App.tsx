@@ -1,0 +1,646 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BlindBoxOverlay } from './components/BlindBoxOverlay'
+import { CollectorLightbox } from './components/CollectorLightbox'
+import { CrateTray } from './components/CrateTray'
+import { CreateDeckModal } from './components/CreateDeckModal'
+import { Icon } from './components/Icons'
+import { VaultShelf, type ShelfFilter } from './components/VaultShelf'
+import { SEED_DECKS } from './data/seedCatalog'
+import {
+  deleteCustomDeck,
+  deleteCustomItem,
+  loadCoverPins,
+  loadCustomDecks,
+  loadCustomItems,
+  loadFavorites,
+  loadNoteOverrides,
+  saveCoverPins,
+  saveCustomDeck,
+  saveCustomItem,
+  saveFavorites,
+  saveNoteOverride,
+} from './storage/vaultDb'
+import type {
+  CardNoteOverride,
+  CustomDeckRecord,
+  CustomItemRecord,
+  SeedDeck,
+  TrayViewMode,
+  VaultItem,
+  VaultTheme,
+} from './types/vault'
+import { analyzeImageBlob, extractVideoPoster } from './utils/colorPalette'
+import { vaultAudio } from './utils/vaultAudio'
+
+const THEME_STORAGE_KEY = 'atelier_vault_theme_v1'
+
+export default function App() {
+  const [theme, setTheme] = useState<VaultTheme>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY)
+      return saved === 'gallery' ? 'gallery' : 'nocturne'
+    } catch {
+      return 'nocturne'
+    }
+  })
+
+  const [customDecks, setCustomDecks] = useState<CustomDeckRecord[]>([])
+  const [customItems, setCustomItems] = useState<VaultItem[]>([])
+  const [noteOverrides, setNoteOverrides] = useState<Record<string, CardNoteOverride>>(() =>
+    loadNoteOverrides(),
+  )
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set(loadFavorites()))
+  const [coverPins, setCoverPins] = useState<Record<string, string[]>>(() => loadCoverPins())
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => vaultAudio.isEnabled())
+  const [blindBoxRun, setBlindBoxRun] = useState<{
+    sampleCards: VaultItem[]
+    winner: VaultItem
+    deckId: string
+    itemIndex: number
+  } | null>(null)
+  const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('all')
+  const [shelfAmbientHex, setShelfAmbientHex] = useState<string | null>(null)
+
+  const [openDeckId, setOpenDeckId] = useState<string | null>(null)
+  const [trayViewMode, setTrayViewMode] = useState<TrayViewMode>('crate')
+  const [activeCardIndex, setActiveCardIndex] = useState(0)
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const toastTimerRef = useRef<number | null>(null)
+  const objectUrlsRef = useRef<string[]>([])
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600)
+  }, [])
+
+  const hydrateCustomItems = useCallback((records: CustomItemRecord[]): VaultItem[] => {
+    // Release old Object URLs to prevent memory leaks
+    for (const u of objectUrlsRef.current) URL.revokeObjectURL(u)
+    objectUrlsRef.current = []
+
+    return records.map((rec) => {
+      const imgUrl = URL.createObjectURL(rec.imageBlob)
+      objectUrlsRef.current.push(imgUrl)
+      let liveUrl: string | null = null
+      if (rec.liveVideoBlob) {
+        liveUrl = URL.createObjectURL(rec.liveVideoBlob)
+        objectUrlsRef.current.push(liveUrl)
+      }
+      return {
+        id: rec.id,
+        deckId: rec.deckId,
+        title: rec.title,
+        subtitle: rec.subtitle,
+        imageUrl: imgUrl,
+        thumbUrl: imgUrl,
+        liveVideoUrl: liveUrl,
+        width: rec.width,
+        height: rec.height,
+        palette: rec.palette,
+        ambientHex: rec.ambientHex,
+        defaultNote: '个人导入藏品 · 可在卡背自由编辑记录故事或提示词',
+        isBuiltIn: false,
+        createdAt: rec.createdAt,
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    Promise.all([loadCustomDecks(), loadCustomItems()])
+      .then(([decks, items]) => {
+        if (!alive) return
+        setCustomDecks(decks)
+        setCustomItems(hydrateCustomItems(items))
+      })
+      .catch(() => {
+        // Fallback gracefully if IndexedDB unavailable
+      })
+    return () => {
+      alive = false
+      for (const u of objectUrlsRef.current) URL.revokeObjectURL(u)
+    }
+  }, [hydrateCustomItems])
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => {
+      const next: VaultTheme = prev === 'nocturne' ? 'gallery' : 'nocturne'
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next)
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
+
+  // Merge built-in 6 Krea2 collections + custom user decks + custom uploaded items + title overrides
+  const allDecks: SeedDeck[] = useMemo(() => {
+    const applyOverride = (item: VaultItem): VaultItem => {
+      const ov = noteOverrides[item.id]
+      if (!ov) return item
+      return {
+        ...item,
+        title: ov.title !== undefined ? ov.title : item.title,
+        subtitle: ov.subtitle !== undefined ? ov.subtitle : item.subtitle,
+      }
+    }
+
+    const builtIn = SEED_DECKS.map((d) => {
+      const extra = customItems.filter((it) => it.deckId === d.id)
+      return {
+        ...d,
+        items: [...d.items, ...extra].map(applyOverride),
+      }
+    })
+
+    const customs: SeedDeck[] = customDecks.map((cd) => ({
+      id: cd.id,
+      code: cd.code,
+      titleZh: cd.titleZh,
+      titleEn: cd.titleEn,
+      subtitle: cd.subtitle,
+      accent: cd.accent,
+      spineTag: cd.spineTag,
+      isBuiltIn: false,
+      items: customItems.filter((it) => it.deckId === cd.id).map(applyOverride),
+    }))
+
+    return [...builtIn, ...customs]
+  }, [customDecks, customItems, noteOverrides])
+
+  const totalItemsCount = useMemo(
+    () => allDecks.reduce((sum, d) => sum + d.items.length, 0),
+    [allDecks],
+  )
+
+  const openDeck = useMemo(
+    () => (openDeckId ? allDecks.find((d) => d.id === openDeckId) ?? null : null),
+    [allDecks, openDeckId],
+  )
+
+  const handleUploadFiles = useCallback(
+    async (deckId: string, files: File[]) => {
+      let added = 0
+      for (const file of files) {
+        try {
+          const id = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+          const cleanName = file.name.replace(/\.[^.]+$/, '')
+          const isVideo = file.type.startsWith('video/')
+
+          let imageBlob: Blob = file
+          let liveVideoBlob: Blob | null = null
+          let width = 1200
+          let height = 1600
+          let palette = ['#D4A359', '#5A6B7C', '#2B241E', '#E8DFD0', '#8C7A64']
+          let ambientHex = '#D4A359'
+
+          if (isVideo) {
+            liveVideoBlob = file
+            const poster = await extractVideoPoster(file)
+            imageBlob = poster.posterBlob
+            const analyzed = await analyzeImageBlob(poster.posterBlob)
+            width = poster.width
+            height = poster.height
+            palette = analyzed.palette
+            ambientHex = analyzed.ambientHex
+          } else {
+            const analyzed = await analyzeImageBlob(file)
+            width = analyzed.width
+            height = analyzed.height
+            palette = analyzed.palette
+            ambientHex = analyzed.ambientHex
+          }
+
+          const record: CustomItemRecord = {
+            id,
+            deckId,
+            title: cleanName,
+            subtitle: isVideo ? '本地导入微动 Live Photo' : '本地导入典藏照片',
+            imageBlob,
+            liveVideoBlob,
+            width,
+            height,
+            palette,
+            ambientHex,
+            createdAt: Date.now() + added,
+          }
+          await saveCustomItem(record)
+          added += 1
+        } catch {
+          // Skip unreadable files
+        }
+      }
+
+      if (added > 0) {
+        const refreshed = await loadCustomItems()
+        setCustomItems(hydrateCustomItems(refreshed))
+        showToast(`已收录 ${added} 件新藏品并持久保存`)
+      }
+    },
+    [hydrateCustomItems, showToast],
+  )
+
+  const handleCreateDeck = async (payload: {
+    titleZh: string
+    titleEn: string
+    subtitle: string
+    accent: string
+    initialFiles: File[]
+  }) => {
+    const id = `deck-${Date.now()}`
+    const nextNum = allDecks.length + 1
+    const rec: CustomDeckRecord = {
+      id,
+      code: `DECK ${String(nextNum).padStart(2, '0')}`,
+      titleZh: payload.titleZh,
+      titleEn: payload.titleEn,
+      subtitle: payload.subtitle,
+      accent: payload.accent,
+      spineTag: 'PERSONAL',
+      createdAt: Date.now(),
+    }
+    await saveCustomDeck(rec)
+    const refreshedDecks = await loadCustomDecks()
+    setCustomDecks(refreshedDecks)
+    setCreateModalOpen(false)
+    setOpenDeckId(id)
+    setActiveCardIndex(0)
+    showToast(`已上架新卡盒「${payload.titleZh}」`)
+
+    if (payload.initialFiles.length > 0) {
+      await handleUploadFiles(id, payload.initialFiles)
+    }
+  }
+
+  const handleDeleteCustomDeck = async (deckId: string) => {
+    await deleteCustomDeck(deckId)
+    const [decks, items] = await Promise.all([loadCustomDecks(), loadCustomItems()])
+    setCustomDecks(decks)
+    setCustomItems(hydrateCustomItems(items))
+    if (openDeckId === deckId) setOpenDeckId(null)
+    showToast('已移出自定义卡盒')
+  }
+
+  const handleDeleteCustomItem = async (itemId: string) => {
+    await deleteCustomItem(itemId)
+    const items = await loadCustomItems()
+    setCustomItems(hydrateCustomItems(items))
+    setLightboxIndex(null)
+    setActiveCardIndex((prev) => Math.max(0, prev - 1))
+    showToast('已移出该张藏品')
+  }
+
+  const handleSaveNote = (itemId: string, note: string) => {
+    setNoteOverrides(saveNoteOverride(itemId, { note }))
+  }
+
+  const handleSaveTitle = (itemId: string, title: string) => {
+    setNoteOverrides(saveNoteOverride(itemId, { title }))
+  }
+
+  const handleToggleFavorite = (itemId: string) => {
+    setFavoriteIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(itemId)) {
+        next.delete(itemId)
+        showToast('已移出星标精选')
+      } else {
+        next.add(itemId)
+        showToast('已加入星标精选')
+      }
+      saveFavorites([...next])
+      return next
+    })
+  }
+
+  const handleToggleCoverPin = (deckId: string, itemId: string) => {
+    setCoverPins((prev) => {
+      const existing = prev[deckId] ?? []
+      let nextList: string[]
+      if (existing.includes(itemId)) {
+        nextList = existing.filter((id) => id !== itemId)
+        showToast('已移出该卡盒自选封面')
+      } else {
+        // Keep up to 4 pinned cover slots; if adding a 5th, rotate out the oldest pin cleanly
+        nextList = [...existing, itemId].slice(-4)
+        showToast(`已设为卡盒封面 (${nextList.length}/4)`)
+      }
+      const next = { ...prev, [deckId]: nextList }
+      saveCoverPins(next)
+      return next
+    })
+  }
+
+  const handleToggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev
+      vaultAudio.setEnabled(next)
+      showToast(next ? '已开启物理翻牌音效' : '已静音')
+      return next
+    })
+  }
+
+  const handleTriggerBlindBox = () => {
+    const pool: Array<{ item: VaultItem; deckId: string; itemIndex: number }> = []
+    for (const d of allDecks) {
+      d.items.forEach((item, itemIndex) => pool.push({ item, deckId: d.id, itemIndex }))
+    }
+    if (pool.length === 0) return
+
+    // Pick a random winner (avoid repeating exact current lightbox card when possible)
+    const currentId =
+      openDeck && lightboxIndex !== null ? openDeck.items[lightboxIndex]?.id : null
+    const candidates =
+      pool.length > 1 && currentId ? pool.filter((p) => p.item.id !== currentId) : pool
+    const picked = candidates[Math.floor(Math.random() * candidates.length)]
+
+    // Pick 7 shuffled visual decoy cards for the cascade animation
+    const shuffled = [...pool]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, 7)
+      .map((p) => p.item)
+
+    setLightboxIndex(null)
+    vaultAudio.playBlindBoxShuffle()
+    setBlindBoxRun({
+      sampleCards: shuffled,
+      winner: picked.item,
+      deckId: picked.deckId,
+      itemIndex: picked.itemIndex,
+    })
+  }
+
+  const getNote = (item: VaultItem) => {
+    const ov = noteOverrides[item.id]
+    return ov?.note !== undefined ? ov.note : item.defaultNote
+  }
+
+  const isGallery = theme === 'gallery'
+
+  return (
+    <div
+      className={`relative flex min-h-screen flex-col transition-colors duration-500 ${
+        isGallery ? 'bg-[#F3EFE6] text-[#1C1916]' : 'bg-[#0E0C0A] text-[#F3ECE1]'
+      }`}
+    >
+      {/* Subtle Architectural Overhead Museum Spotlight (dynamically tinted on shelf card hover!) */}
+      <div
+        className="pointer-events-none fixed inset-x-0 top-0 -z-20 h-[460px] transition-all duration-700"
+        style={{
+          background: shelfAmbientHex && !openDeck
+            ? isGallery
+              ? `radial-gradient(ellipse 68% 58% at 50% 0%, ${shelfAmbientHex}28 0%, transparent 100%)`
+              : `radial-gradient(ellipse 68% 58% at 50% 0%, ${shelfAmbientHex}32 0%, transparent 100%)`
+            : isGallery
+              ? 'radial-gradient(ellipse 68% 55% at 50% 0%, rgba(255,255,255,0.92) 0%, transparent 100%)'
+              : 'radial-gradient(ellipse 68% 55% at 50% 0%, rgba(212,175,114,0.11) 0%, transparent 100%)',
+        }}
+      />
+
+      {/* Top Museum Navigation Header */}
+      <header
+        className={`sticky top-0 z-30 w-full backdrop-blur-md transition-colors duration-500 ${
+          isGallery ? 'bg-[#F3EFE6]/82' : 'bg-[#0E0C0A]/76'
+        }`}
+      >
+        <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between px-6 py-4 sm:px-10">
+        <button
+          type="button"
+          onClick={() => {
+            setOpenDeckId(null)
+            setLightboxIndex(null)
+          }}
+          className="group flex items-baseline gap-3 text-left focus:outline-none"
+        >
+          <span className="font-editorial text-[21px] font-medium tracking-[0.14em]">
+            光影藏阁
+          </span>
+          <span
+            className={`font-mono-tech hidden text-[10px] tracking-[0.22em] uppercase sm:inline ${
+              isGallery ? 'text-[#1C1916]/52' : 'text-[#E7DAC6]/52'
+            }`}
+          >
+            ATELIER VAULT
+          </span>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <span
+            className={`font-mono-tech hidden text-[11px] tracking-[0.08em] lg:inline ${
+              isGallery ? 'text-[#1C1916]/55' : 'text-[#E7DAC6]/55'
+            }`}
+          >
+            {allDecks.length} 盒 · {totalItemsCount} 藏品
+          </span>
+
+          {/* Full-Vault Blind-Box Random Draw */}
+          <button
+            type="button"
+            onClick={handleTriggerBlindBox}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
+              isGallery
+                ? 'border-[#8B6A3C]/28 bg-white/80 text-[#8B6A3C] hover:bg-white'
+                : 'border-[#D4AF72]/32 bg-[#201912]/85 text-[#EBD09F] hover:border-[#D4AF72]/65'
+            }`}
+            title="全馆洗牌随机抽出一张灵感藏品"
+          >
+            <Icon size={14}>
+              <polyline points="16 3 21 3 21 8" />
+              <line x1="4" y1="20" x2="21" y2="3" />
+              <polyline points="21 16 21 21 16 21" />
+              <line x1="15" y1="15" x2="21" y2="21" />
+              <line x1="4" y1="4" x2="9" y2="9" />
+            </Icon>
+            <span>随机抽一张</span>
+          </button>
+
+          {/* Physical Foley Audio Toggle */}
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
+              isGallery
+                ? 'border-[#1C1916]/14 bg-white/75 text-[#1C1916] hover:bg-white'
+                : 'border-[#E6C792]/18 bg-[#18130F]/80 text-[#F3ECE1] hover:border-[#D4AF72]/45'
+            }`}
+            title={soundEnabled ? '点击静音翻牌音效' : '点击开启拟真物理翻牌音效'}
+          >
+            <Icon size={14}>
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              {soundEnabled ? (
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              ) : (
+                <>
+                  <line x1="22" y1="9" x2="16" y2="15" />
+                  <line x1="16" y1="9" x2="22" y2="15" />
+                </>
+              )}
+            </Icon>
+            <span className="hidden sm:inline">{soundEnabled ? '音效' : '静音'}</span>
+          </button>
+
+          {/* Dual Theme Switcher (Nocturne Walnut <-> Gallery Acrylic) */}
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] backdrop-blur-md transition ${
+              isGallery
+                ? 'border-[#1C1916]/14 bg-white/75 text-[#1C1916] hover:bg-white'
+                : 'border-[#E6C792]/18 bg-[#18130F]/80 text-[#F3ECE1] hover:border-[#D4AF72]/45'
+            }`}
+            title="切换暗夜胡桃木藏馆 / 明亮暖白亚克力画廊"
+          >
+            <Icon size={14}>
+              {isGallery ? (
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              ) : (
+                <>
+                  <circle cx="12" cy="12" r="4" />
+                  <line x1="12" y1="2" x2="12" y2="4" />
+                  <line x1="12" y1="20" x2="12" y2="22" />
+                  <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+                  <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+                  <line x1="2" y1="12" x2="4" y2="12" />
+                  <line x1="20" y1="12" x2="22" y2="12" />
+                  <line x1="6.34" y1="17.66" x2="4.93" y2="19.07" />
+                  <line x1="19.07" y1="4.93" x2="17.66" y2="6.34" />
+                </>
+              )}
+            </Icon>
+            <span>{isGallery ? '暗夜藏馆' : '明亮画廊'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCreateModalOpen(true)}
+            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition ${
+              isGallery
+                ? 'bg-[#1C1916] text-[#F8F5EE] hover:bg-[#332E28]'
+                : 'bg-[#DFBD82] text-[#14100C] hover:bg-[#EBD09F]'
+            }`}
+          >
+            <Icon size={14}>
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </Icon>
+            <span>新建卡盒</span>
+          </button>
+        </div>
+        </div>
+      </header>
+
+      {/* Main View: Either Architectural Vault Shelf OR Opened 3D Crate Tray */}
+      <main className="flex flex-1 flex-col">
+        {openDeck ? (
+          <CrateTray
+            deck={openDeck}
+            theme={theme}
+            viewMode={trayViewMode}
+            activeIndex={activeCardIndex}
+            pinnedCoverIds={coverPins[openDeck.id] ?? []}
+            onToggleCoverPin={handleToggleCoverPin}
+            onChangeViewMode={setTrayViewMode}
+            onChangeActiveIndex={setActiveCardIndex}
+            onOpenLightbox={(idx) => setLightboxIndex(idx)}
+            onBackToShelf={() => {
+              setOpenDeckId(null)
+              setLightboxIndex(null)
+              window.scrollTo({ top: 0, behavior: 'instant' })
+            }}
+            onUploadFiles={handleUploadFiles}
+          />
+        ) : (
+          <VaultShelf
+            decks={allDecks}
+            theme={theme}
+            filter={shelfFilter}
+            favoriteIds={favoriteIds}
+            coverPins={coverPins}
+            onChangeFilter={setShelfFilter}
+            onHoverAmbient={setShelfAmbientHex}
+            onOpenDeck={(deckId, initialCardIndex = 0) => {
+              setOpenDeckId(deckId)
+              setTrayViewMode('crate')
+              setActiveCardIndex(initialCardIndex)
+              setShelfAmbientHex(null)
+              window.scrollTo({ top: 0, behavior: 'instant' })
+            }}
+            onOpenCreateDeck={() => setCreateModalOpen(true)}
+            onDeleteCustomDeck={(deckId) => void handleDeleteCustomDeck(deckId)}
+          />
+        )}
+      </main>
+
+      {/* Lightbox Modal (3D Tilt + Live Photo + 180-deg Card-Back Flip) */}
+      {openDeck && lightboxIndex !== null && openDeck.items[lightboxIndex] && (
+        <CollectorLightbox
+          deck={openDeck}
+          items={openDeck.items}
+          index={lightboxIndex}
+          theme={theme}
+          isFavorite={favoriteIds.has(openDeck.items[lightboxIndex].id)}
+          isPinnedCover={(coverPins[openDeck.id] ?? []).includes(openDeck.items[lightboxIndex].id)}
+          pinnedCount={(coverPins[openDeck.id] ?? []).length}
+          onToggleFavorite={handleToggleFavorite}
+          onToggleCoverPin={handleToggleCoverPin}
+          onBlindBoxRedraw={handleTriggerBlindBox}
+          getNote={getNote}
+          onSaveNote={handleSaveNote}
+          onSaveTitle={handleSaveTitle}
+          onDeleteCustomItem={(id) => void handleDeleteCustomItem(id)}
+          onChangeIndex={(next) => {
+            setLightboxIndex(next)
+            setActiveCardIndex(next)
+          }}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
+
+      {/* Full-Vault Blind-Box Card Shuffle Animation */}
+      {blindBoxRun && (
+        <BlindBoxOverlay
+          sampleCards={blindBoxRun.sampleCards}
+          winner={blindBoxRun.winner}
+          theme={theme}
+          onComplete={() => {
+            const done = blindBoxRun
+            setBlindBoxRun(null)
+            setOpenDeckId(done.deckId)
+            setTrayViewMode('crate')
+            setActiveCardIndex(done.itemIndex)
+            setLightboxIndex(done.itemIndex)
+            window.scrollTo({ top: 0, behavior: 'instant' })
+          }}
+        />
+      )}
+
+      {/* Create New Custom Deck Modal */}
+      {createModalOpen && (
+        <CreateDeckModal
+          theme={theme}
+          nextIndex={allDecks.length + 1}
+          onClose={() => setCreateModalOpen(false)}
+          onCreate={(payload) => void handleCreateDeck(payload)}
+        />
+      )}
+
+      {/* Ephemeral Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-[12px] shadow-xl backdrop-blur-xl ${
+            isGallery
+              ? 'border-[#1C1916]/14 bg-[#1C1916] text-[#F8F5EE]'
+              : 'border-[#E6C792]/25 bg-[#201912]/95 text-[#F3ECE1]'
+          }`}
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,552 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import type { SeedDeck, TrayViewMode, VaultItem, VaultTheme } from '../types/vault'
+import { vaultAudio } from '../utils/vaultAudio'
+import { HoloCard } from './HoloCard'
+import { Icon } from './Icons'
+
+interface CrateTrayProps {
+  deck: SeedDeck
+  theme: VaultTheme
+  viewMode: TrayViewMode
+  activeIndex: number
+  pinnedCoverIds: string[]
+  onToggleCoverPin: (deckId: string, itemId: string) => void
+  onChangeViewMode: (mode: TrayViewMode) => void
+  onChangeActiveIndex: (idx: number) => void
+  onOpenLightbox: (idx: number) => void
+  onBackToShelf: () => void
+  onUploadFiles: (deckId: string, files: File[]) => Promise<void>
+}
+
+export function CrateTray({
+  deck,
+  theme,
+  viewMode,
+  activeIndex,
+  pinnedCoverIds,
+  onToggleCoverPin,
+  onChangeViewMode,
+  onChangeActiveIndex,
+  onOpenLightbox,
+  onBackToShelf,
+  onUploadFiles,
+}: CrateTrayProps) {
+  const isGallery = theme === 'gallery'
+  const items = deck.items
+  const safeIndex = items.length > 0 ? Math.max(0, Math.min(items.length - 1, activeIndex)) : 0
+  const activeItem: VaultItem | null = items[safeIndex] ?? null
+
+  const [dragOver, setDragOver] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const wheelLockRef = useRef(0)
+  const dragStartXRef = useRef<number | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const crateStageRef = useRef<HTMLDivElement | null>(null)
+
+  const stepIndex = (delta: number) => {
+    if (items.length <= 1) return
+    const next = Math.max(0, Math.min(items.length - 1, safeIndex + delta))
+    if (next !== safeIndex) {
+      vaultAudio.playCrateFlip()
+      onChangeActiveIndex(next)
+    }
+  }
+
+  // Non-passive wheel listener on the 3D Crate stage so mouse wheel flips cards smoothly without scrolling outer page
+  useEffect(() => {
+    const el = crateStageRef.current
+    if (!el || viewMode !== 'crate' || items.length <= 1) return
+    const onNativeWheel = (e: WheelEvent) => {
+      const dominant = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+      if (Math.abs(dominant) < 10) return
+      e.preventDefault()
+      const now = performance.now()
+      if (now - wheelLockRef.current < 165) return
+      wheelLockRef.current = now
+      const next = Math.max(0, Math.min(items.length - 1, safeIndex + (dominant > 0 ? 1 : -1)))
+      if (next !== safeIndex) {
+        vaultAudio.playCrateFlip()
+        onChangeActiveIndex(next)
+      }
+    }
+    el.addEventListener('wheel', onNativeWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onNativeWheel)
+  }, [viewMode, items.length, safeIndex, onChangeActiveIndex])
+
+  // Keyboard left/right navigation inside Crate view
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (viewMode !== 'crate') return
+      if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        stepIndex(1)
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        stepIndex(-1)
+      } else if (e.key === 'Enter' && activeItem) {
+        onOpenLightbox(safeIndex)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    dragStartXRef.current = e.clientX
+  }
+
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragStartXRef.current === null) return
+    const dx = e.clientX - dragStartXRef.current
+    dragStartXRef.current = null
+    if (Math.abs(dx) > 54) {
+      stepIndex(dx < 0 ? 1 : -1)
+    }
+  }
+
+  const processFiles = async (fileList: File[]) => {
+    const valid = fileList.filter(
+      (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
+    )
+    if (valid.length === 0) return
+    setUploading(true)
+    try {
+      await onUploadFiles(deck.id, valid)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setDragOver(false)
+    void processFiles(Array.from(e.dataTransfer.files || []))
+  }
+
+  const ink = isGallery ? 'text-[#1C1916]' : 'text-[#F3ECE1]'
+  const muted = isGallery ? 'text-[#1C1916]/58' : 'text-[#E7DAC6]/58'
+  const pillSurface = isGallery
+    ? 'border-[#1C1916]/12 bg-white/75 text-[#1C1916]'
+    : 'border-[#E6C792]/16 bg-[#18130F]/82 text-[#F3ECE1]'
+
+  const isLandscapeDeck =
+    activeItem !== null && activeItem.width > activeItem.height * 1.15
+
+  return (
+    <section
+      className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 pt-2 pb-12 sm:px-10"
+      onDragOver={(e) => {
+        e.preventDefault()
+        setDragOver(true)
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return
+        setDragOver(false)
+      }}
+      onDrop={handleDrop}
+    >
+      {/* Dynamic Dominant-Color Ambient Aura behind the Crate Stage */}
+      {activeItem && (
+        <div
+          className="pointer-events-none fixed inset-0 -z-10 transition-all duration-700"
+          style={{
+            background: isGallery
+              ? `radial-gradient(circle at 50% 44%, ${activeItem.ambientHex}24 0%, transparent 56%)`
+              : `radial-gradient(circle at 50% 44%, ${activeItem.ambientHex}38 0%, ${activeItem.ambientHex}12 32%, transparent 64%)`,
+          }}
+        />
+      )}
+
+      {/* Drag-and-Drop Overlay */}
+      {dragOver && (
+        <div className="pointer-events-none fixed inset-6 z-40 flex flex-col items-center justify-center rounded-[28px] border-2 border-dashed border-[#D4AF72] bg-black/68 text-[#F5EFE6] backdrop-blur-md">
+          <Icon size={34} className="text-[#E6C792]">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </Icon>
+          <p className="font-editorial mt-3 text-[22px] tracking-[0.08em]">
+            松手即可装入「{deck.titleZh}」
+          </p>
+          <p className="mt-1 text-[12px] opacity-70">支持 JPG / PNG / WebP 照片与 MP4 微动短视频</p>
+        </div>
+      )}
+
+      {/* Deck Control Header */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <button
+            type="button"
+            onClick={onBackToShelf}
+            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] transition backdrop-blur-md ${pillSurface} ${
+              isGallery ? 'hover:bg-white' : 'hover:border-[#D4AF72]/45 hover:bg-[#221B15]'
+            }`}
+          >
+            <Icon size={14}>
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </Icon>
+            <span>放回收纳架</span>
+          </button>
+
+          <div>
+            <div className="flex items-center gap-2">
+              <span
+                className="font-mono-tech text-[10px] font-medium tracking-[0.18em] uppercase"
+                style={{ color: deck.accent }}
+              >
+                {deck.code}
+              </span>
+              <span className={`font-mono-tech text-[10px] ${muted}`}>
+                {items.length} 张藏品
+              </span>
+            </div>
+            <h2 className={`font-editorial text-[22px] font-medium tracking-[0.08em] ${ink}`}>
+              {deck.titleZh}
+            </h2>
+          </div>
+        </div>
+
+        {/* Right Controls: View Switcher + Add Local Photo/Video */}
+        <div className="flex items-center gap-2.5">
+          <div
+            className={`flex rounded-full border p-0.5 backdrop-blur-md ${pillSurface}`}
+          >
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('crate')}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition ${
+                viewMode === 'crate'
+                  ? isGallery
+                    ? 'bg-[#1C1916] text-[#F8F5EE]'
+                    : 'bg-[#DFBD82] text-[#14100C] font-medium'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              <Icon size={13}>
+                <rect x="6" y="4" width="12" height="16" rx="2" />
+                <path d="M2 7v10" />
+                <path d="M22 7v10" />
+              </Icon>
+              <span>抽拉翻阅</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('wall')}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition ${
+                viewMode === 'wall'
+                  ? isGallery
+                    ? 'bg-[#1C1916] text-[#F8F5EE]'
+                    : 'bg-[#DFBD82] text-[#14100C] font-medium'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              <Icon size={13}>
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+              </Icon>
+              <span>平铺展墙</span>
+            </button>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,video/mp4,video/webm"
+            className="hidden"
+            onChange={(e) => {
+              void processFiles(Array.from(e.target.files || []))
+              e.target.value = ''
+            }}
+          />
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition backdrop-blur-md ${
+              isGallery
+                ? 'border-[#1C1916]/16 bg-white/82 text-[#1C1916] hover:bg-white'
+                : 'border-[#D4AF72]/35 bg-[#201912]/88 text-[#EAD09F] hover:border-[#D4AF72]/70 hover:bg-[#2A2017]'
+            }`}
+          >
+            <Icon size={14}>
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </Icon>
+            <span>{uploading ? '收录中...' : '放入照片/微动'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Empty Deck State */}
+      {items.length === 0 ? (
+        <div
+          onClick={() => fileInputRef.current?.click()}
+          className={`mx-auto my-12 flex h-[360px] w-full max-w-[540px] cursor-pointer flex-col items-center justify-center rounded-[24px] border border-dashed p-8 text-center transition ${
+            isGallery
+              ? 'border-[#1C1916]/20 bg-white/55 hover:border-[#8B6A3C]'
+              : 'border-[#E6C792]/22 bg-white/[0.025] hover:border-[#D4AF72]/60'
+          }`}
+        >
+          <Icon size={28} className="opacity-65">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </Icon>
+          <p className={`font-editorial mt-4 text-[20px] tracking-[0.06em] ${ink}`}>
+            此卡盒尚空，拖入你的照片或视频
+          </p>
+          <p className={`mt-1.5 text-[12px] ${muted}`}>
+            所有导入的藏品自动提取 5 色色卡并持久保存在浏览器本地
+          </p>
+        </div>
+      ) : viewMode === 'crate' ? (
+        /* -------------------------------------------------------------------
+         * MODE A: 3D Record-Crate / Tarot Flipping Tray (抽拉翻阅槽)
+         * ----------------------------------------------------------------- */
+        <div className="flex flex-1 flex-col items-center justify-between">
+          <div
+            ref={crateStageRef}
+            onPointerDown={handleStagePointerDown}
+            onPointerUp={handleStagePointerUp}
+            className="relative flex h-[480px] w-full items-center justify-center overflow-hidden sm:h-[520px]"
+            style={{ perspective: '1650px' }}
+          >
+            {/* Left / Right Subtle Step Buttons */}
+            <button
+              type="button"
+              disabled={safeIndex <= 0}
+              onClick={() => stepIndex(-1)}
+              aria-label="上一张"
+              className={`absolute left-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-4 ${pillSurface} ${
+                safeIndex <= 0 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+              }`}
+            >
+              <Icon size={18}>
+                <polyline points="15 18 9 12 15 6" />
+              </Icon>
+            </button>
+
+            <button
+              type="button"
+              disabled={safeIndex >= items.length - 1}
+              onClick={() => stepIndex(1)}
+              aria-label="下一张"
+              className={`absolute right-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-4 ${pillSurface} ${
+                safeIndex >= items.length - 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+              }`}
+            >
+              <Icon size={18}>
+                <polyline points="9 18 15 12 9 6" />
+              </Icon>
+            </button>
+
+            {/* 3D Cascading Tarot / Vinyl Crate Fan */}
+            <div
+              className="relative flex h-full w-full items-center justify-center"
+              style={{ transformStyle: 'preserve-3d' }}
+            >
+              {items.map((item, idx) => {
+                const offset = idx - safeIndex
+                const absOff = Math.abs(offset)
+                if (absOff > 3) return null
+
+                const isCenter = offset === 0
+                const isLand = item.width > item.height * 1.15
+                const cardW = isLand ? 560 : 324
+                const cardH = isLand ? 336 : 444
+
+                // Tactile cover-flow spacing
+                const spacing = isLand ? 290 : 210
+                const tx = offset * spacing - Math.sign(offset) * (absOff > 1 ? 30 * (absOff - 1) : 0)
+                const tz = isCenter ? 60 : -110 - absOff * 78
+                const ry = isCenter ? 0 : offset > 0 ? -34 - absOff * 4 : 34 + absOff * 4
+                const sc = isCenter ? 1 : Math.max(0.72, 0.88 - (absOff - 1) * 0.08)
+                const op = isCenter ? 1 : Math.max(0.24, 0.78 - (absOff - 1) * 0.24)
+
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      width: `${cardW}px`,
+                      height: `${cardH}px`,
+                      maxWidth: '82vw',
+                      transform: `translate3d(${tx}px, ${isCenter ? -8 : absOff * 8}px, ${tz}px) rotateY(${ry}deg) scale(${sc})`,
+                      opacity: op,
+                      zIndex: 20 - absOff,
+                      transition: 'transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease',
+                    }}
+                    className={`absolute ${isCenter ? 'cursor-zoom-in' : 'cursor-pointer'}`}
+                  >
+                    <HoloCard
+                      item={item}
+                      theme={theme}
+                      serialLabel={`${String(idx + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
+                      enableTilt={isCenter}
+                      autoPlayLive={isCenter}
+                      useFullRes={isCenter}
+                      showCaption
+                      className="h-full w-full"
+                      onClick={() => {
+                        if (isCenter) {
+                          onOpenLightbox(idx)
+                        } else {
+                          vaultAudio.playCrateFlip()
+                          onChangeActiveIndex(idx)
+                        }
+                      }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Active Card Quick Strip + Color Palette Dots + Hint */}
+          {activeItem && (
+            <div className="mt-1 flex flex-col items-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <div className="flex items-center gap-1.5">
+                  {activeItem.palette.map((hex, i) => (
+                    <span
+                      key={`${hex}-${i}`}
+                      title={hex}
+                      className="h-3 w-3 rounded-full border border-white/25 shadow-sm"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+                <span className={`font-mono-tech text-[11px] ${muted}`}>
+                  {activeItem.width} × {activeItem.height}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onToggleCoverPin(deck.id, activeItem.id)}
+                  className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11.5px] transition ${
+                    pinnedCoverIds.includes(activeItem.id)
+                      ? isGallery
+                        ? 'border-[#8B6A3C]/45 bg-[#8B6A3C]/12 text-[#8B6A3C] font-medium'
+                        : 'border-[#DFBD82]/55 bg-[#DFBD82]/16 text-[#EBD09F] font-medium'
+                      : pillSurface
+                  }`}
+                  title="将此张设为卡盒首页展示的 4 张封面之一"
+                >
+                  <Icon size={13}>
+                    <path d="M12 17v5" />
+                    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                  </Icon>
+                  <span>
+                    {pinnedCoverIds.includes(activeItem.id)
+                      ? `已选封面 (${pinnedCoverIds.length}/4)`
+                      : '设为封面'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLightbox(safeIndex)}
+                  className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11.5px] font-medium transition ${
+                    isGallery
+                      ? 'border-[#1C1916]/16 bg-[#1C1916] text-[#F8F5EE] hover:bg-[#332E28]'
+                      : 'border-[#D4AF72]/45 bg-[#DFBD82] text-[#14100C] hover:bg-[#EBD09F]'
+                  }`}
+                >
+                  <Icon size={13}>
+                    <path d="M15 3h6v6" />
+                    <path d="M9 21H3v-6" />
+                    <path d="M21 3l-7 7" />
+                    <path d="M3 21l7-7" />
+                  </Icon>
+                  <span>抽牌精赏 · 翻转卡背</span>
+                </button>
+              </div>
+
+              {/* Tactile Filmstrip Thumbnail Scrubber */}
+              <div className="flex max-w-full items-center gap-2 overflow-x-auto px-4 py-1.5">
+                {items.map((it, idx) => {
+                  const active = idx === safeIndex
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => {
+                        if (idx !== safeIndex) vaultAudio.playCrateFlip()
+                        onChangeActiveIndex(idx)
+                      }}
+                      title={it.title}
+                      className={`relative shrink-0 overflow-hidden rounded-[8px] border transition-all duration-300 ${
+                        isLandscapeDeck ? 'h-11 w-16' : 'h-13 w-10'
+                      } ${
+                        active
+                          ? isGallery
+                            ? 'scale-110 border-[#8B6A3C] ring-2 ring-[#8B6A3C]/35'
+                            : 'scale-110 border-[#E6C792] ring-2 ring-[#E6C792]/35'
+                          : 'border-transparent opacity-50 hover:opacity-90'
+                      }`}
+                    >
+                      <img
+                        src={it.thumbUrl}
+                        alt={it.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  )
+                })}
+              </div>
+
+              <p className={`font-mono-tech text-[10px] tracking-[0.14em] uppercase ${muted}`}>
+                滚轮 / 左右拖拽 / 方向键翻牌 · 点击中央卡片打开典藏灯箱
+              </p>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* -------------------------------------------------------------------
+         * MODE B: Contact Sheet / Gallery Wall (平铺展墙)
+         * ----------------------------------------------------------------- */
+        <div
+          className={`grid gap-6 ${
+            isLandscapeDeck
+              ? 'grid-cols-1 md:grid-cols-2'
+              : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+          }`}
+        >
+          {items.map((item, idx) => {
+            const land = item.width > item.height * 1.15
+            return (
+              <div
+                key={item.id}
+                className={`${land ? 'aspect-[16/10]' : 'aspect-[3/4]'} cursor-zoom-in`}
+              >
+                <HoloCard
+                  item={item}
+                  theme={theme}
+                  serialLabel={String(idx + 1).padStart(2, '0')}
+                  enableTilt
+                  autoPlayLive={false}
+                  useFullRes={false}
+                  showCaption
+                  className="h-full w-full"
+                  onClick={() => {
+                    onChangeActiveIndex(idx)
+                    onOpenLightbox(idx)
+                  }}
+                />
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
