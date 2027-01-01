@@ -13,6 +13,7 @@ import { Icon } from './Icons'
 interface CrateTrayProps {
   deck: SeedDeck
   theme: VaultTheme
+  isCurator: boolean
   viewMode: TrayViewMode
   activeIndex: number
   pinnedCoverIds: string[]
@@ -27,6 +28,7 @@ interface CrateTrayProps {
 export function CrateTray({
   deck,
   theme,
+  isCurator,
   viewMode,
   activeIndex,
   pinnedCoverIds,
@@ -127,6 +129,7 @@ export function CrateTray({
   const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setDragOver(false)
+    if (!isCurator) return
     void processFiles(Array.from(e.dataTransfer.files || []))
   }
 
@@ -143,6 +146,7 @@ export function CrateTray({
     <section
       className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 pt-2 pb-12 sm:px-10"
       onDragOver={(e) => {
+        if (!isCurator) return
         e.preventDefault()
         setDragOver(true)
       }}
@@ -258,41 +262,49 @@ export function CrateTray({
             </button>
           </div>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="image/*,video/mp4,video/webm"
-            className="hidden"
-            onChange={(e) => {
-              void processFiles(Array.from(e.target.files || []))
-              e.target.value = ''
-            }}
-          />
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition backdrop-blur-md ${
-              isGallery
-                ? 'border-[#1C1916]/16 bg-white/82 text-[#1C1916] hover:bg-white'
-                : 'border-[#D4AF72]/35 bg-[#201912]/88 text-[#EAD09F] hover:border-[#D4AF72]/70 hover:bg-[#2A2017]'
-            }`}
-          >
-            <Icon size={14}>
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </Icon>
-            <span>{uploading ? '收录中...' : '放入照片/微动'}</span>
-          </button>
+          {isCurator && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*,video/mp4,video/webm"
+                className="hidden"
+                onChange={(e) => {
+                  void processFiles(Array.from(e.target.files || []))
+                  e.target.value = ''
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition backdrop-blur-md ${
+                  isGallery
+                    ? 'border-[#1C1916]/16 bg-white/82 text-[#1C1916] hover:bg-white'
+                    : 'border-[#D4AF72]/35 bg-[#201912]/88 text-[#EAD09F] hover:border-[#D4AF72]/70 hover:bg-[#2A2017]'
+                }`}
+              >
+                <Icon size={14}>
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </Icon>
+                <span>{uploading ? '收录中...' : '放入照片/微动'}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {/* Empty Deck State */}
       {items.length === 0 ? (
         <div
-          onClick={() => fileInputRef.current?.click()}
-          className={`mx-auto my-12 flex h-[360px] w-full max-w-[540px] cursor-pointer flex-col items-center justify-center rounded-[24px] border border-dashed p-8 text-center transition ${
+          onClick={() => {
+            if (isCurator) fileInputRef.current?.click()
+          }}
+          className={`mx-auto my-12 flex h-[360px] w-full max-w-[540px] flex-col items-center justify-center rounded-[24px] border border-dashed p-8 text-center transition ${
+            isCurator ? 'cursor-pointer' : ''
+          } ${
             isGallery
               ? 'border-[#1C1916]/20 bg-white/55 hover:border-[#8B6A3C]'
               : 'border-[#E6C792]/22 bg-white/[0.025] hover:border-[#D4AF72]/60'
@@ -304,10 +316,12 @@ export function CrateTray({
             <polyline points="21 15 16 10 5 21" />
           </Icon>
           <p className={`font-editorial mt-4 text-[20px] tracking-[0.06em] ${ink}`}>
-            此卡盒尚空，拖入你的照片或视频
+            {isCurator ? '此卡盒尚空，拖入你的照片或视频' : '此卡盒暂未陈列藏品'}
           </p>
           <p className={`mt-1.5 text-[12px] ${muted}`}>
-            所有导入的藏品自动提取 5 色色卡并持久保存在浏览器本地
+            {isCurator
+              ? '所有导入的藏品自动提取 5 色色卡并持久保存在浏览器本地'
+              : '解锁馆长模式后可随时向卡盒中收录或恢复藏品'}
           </p>
         </div>
       ) : viewMode === 'crate' ? (
@@ -429,28 +443,30 @@ export function CrateTray({
                 <span className={`font-mono-tech text-[11px] ${muted}`}>
                   {activeItem.width} × {activeItem.height}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onToggleCoverPin(deck.id, activeItem.id)}
-                  className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11.5px] transition ${
-                    pinnedCoverIds.includes(activeItem.id)
-                      ? isGallery
-                        ? 'border-[#8B6A3C]/45 bg-[#8B6A3C]/12 text-[#8B6A3C] font-medium'
-                        : 'border-[#DFBD82]/55 bg-[#DFBD82]/16 text-[#EBD09F] font-medium'
-                      : pillSurface
-                  }`}
-                  title="将此张设为卡盒首页展示的 4 张封面之一"
-                >
-                  <Icon size={13}>
-                    <path d="M12 17v5" />
-                    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                  </Icon>
-                  <span>
-                    {pinnedCoverIds.includes(activeItem.id)
-                      ? `已选封面 (${pinnedCoverIds.length}/4)`
-                      : '设为封面'}
-                  </span>
-                </button>
+                {isCurator && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleCoverPin(deck.id, activeItem.id)}
+                    className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11.5px] transition ${
+                      pinnedCoverIds.includes(activeItem.id)
+                        ? isGallery
+                          ? 'border-[#8B6A3C]/45 bg-[#8B6A3C]/12 text-[#8B6A3C] font-medium'
+                          : 'border-[#DFBD82]/55 bg-[#DFBD82]/16 text-[#EBD09F] font-medium'
+                        : pillSurface
+                    }`}
+                    title="将此张设为卡盒首页展示的 4 张封面之一"
+                  >
+                    <Icon size={13}>
+                      <path d="M12 17v5" />
+                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                    </Icon>
+                    <span>
+                      {pinnedCoverIds.includes(activeItem.id)
+                        ? `已选封面 (${pinnedCoverIds.length}/4)`
+                        : '设为封面'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onOpenLightbox(safeIndex)}

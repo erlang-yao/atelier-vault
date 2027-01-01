@@ -3,6 +3,7 @@ import { BlindBoxOverlay } from './components/BlindBoxOverlay'
 import { CollectorLightbox } from './components/CollectorLightbox'
 import { CrateTray } from './components/CrateTray'
 import { CreateDeckModal } from './components/CreateDeckModal'
+import { CuratorModal } from './components/CuratorModal'
 import { Icon } from './components/Icons'
 import { VaultShelf, type ShelfFilter } from './components/VaultShelf'
 import { SEED_DECKS } from './data/seedCatalog'
@@ -13,11 +14,13 @@ import {
   loadCustomDecks,
   loadCustomItems,
   loadFavorites,
+  loadHiddenBuiltInIds,
   loadNoteOverrides,
   saveCoverPins,
   saveCustomDeck,
   saveCustomItem,
   saveFavorites,
+  saveHiddenBuiltInIds,
   saveNoteOverride,
 } from './storage/vaultDb'
 import type {
@@ -30,6 +33,11 @@ import type {
   VaultTheme,
 } from './types/vault'
 import { analyzeImageBlob, extractVideoPoster } from './utils/colorPalette'
+import {
+  clearCuratorUnlocked,
+  loadCuratorUnlocked,
+  persistCuratorUnlocked,
+} from './utils/curatorAuth'
 import { vaultAudio } from './utils/vaultAudio'
 
 const THEME_STORAGE_KEY = 'atelier_vault_theme_v1'
@@ -51,6 +59,11 @@ export default function App() {
   )
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set(loadFavorites()))
   const [coverPins, setCoverPins] = useState<Record<string, string[]>>(() => loadCoverPins())
+  const [hiddenBuiltInIds, setHiddenBuiltInIds] = useState<Set<string>>(
+    () => new Set(loadHiddenBuiltInIds()),
+  )
+  const [isCurator, setIsCurator] = useState<boolean>(() => loadCuratorUnlocked())
+  const [curatorModalOpen, setCuratorModalOpen] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => vaultAudio.isEnabled())
   const [blindBoxRun, setBlindBoxRun] = useState<{
     sampleCards: VaultItem[]
@@ -138,7 +151,19 @@ export default function App() {
     })
   }
 
-  // Merge built-in 6 Krea2 collections + custom user decks + custom uploaded items + title overrides
+  // Keyboard shortcut Ctrl+Shift+L (or Alt+A) to open Curator Unlock / Control Modal
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'l') || (e.altKey && e.key.toLowerCase() === 'a')) {
+        e.preventDefault()
+        setCuratorModalOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // Merge built-in Krea2 collections (excluding curator-hidden items) + custom user decks + custom uploaded items + title overrides
   const allDecks: SeedDeck[] = useMemo(() => {
     const applyOverride = (item: VaultItem): VaultItem => {
       const ov = noteOverrides[item.id]
@@ -151,10 +176,11 @@ export default function App() {
     }
 
     const builtIn = SEED_DECKS.map((d) => {
+      const visibleSeed = d.items.filter((it) => !hiddenBuiltInIds.has(it.id))
       const extra = customItems.filter((it) => it.deckId === d.id)
       return {
         ...d,
-        items: [...d.items, ...extra].map(applyOverride),
+        items: [...visibleSeed, ...extra].map(applyOverride),
       }
     })
 
@@ -171,7 +197,20 @@ export default function App() {
     }))
 
     return [...builtIn, ...customs]
-  }, [customDecks, customItems, noteOverrides])
+  }, [customDecks, customItems, hiddenBuiltInIds, noteOverrides])
+
+  const hiddenBuiltInItems = useMemo(() => {
+    if (hiddenBuiltInIds.size === 0) return []
+    const list: Array<{ item: VaultItem; deckTitle: string }> = []
+    for (const d of SEED_DECKS) {
+      for (const it of d.items) {
+        if (hiddenBuiltInIds.has(it.id)) {
+          list.push({ item: it, deckTitle: d.titleZh })
+        }
+      }
+    }
+    return list
+  }, [hiddenBuiltInIds])
 
   const totalItemsCount = useMemo(
     () => allDecks.reduce((sum, d) => sum + d.items.length, 0),
@@ -286,13 +325,64 @@ export default function App() {
     showToast('已移出自定义卡盒')
   }
 
-  const handleDeleteCustomItem = async (itemId: string) => {
-    await deleteCustomItem(itemId)
-    const items = await loadCustomItems()
-    setCustomItems(hydrateCustomItems(items))
+  const handleDeleteItem = async (item: VaultItem) => {
+    // Clean up any cover pin referencing the deleted item
+    setCoverPins((prev) => {
+      const curr = prev[item.deckId]
+      if (!curr || !curr.includes(item.id)) return prev
+      const next = { ...prev, [item.deckId]: curr.filter((id) => id !== item.id) }
+      saveCoverPins(next)
+      return next
+    })
+
+    if (!item.isBuiltIn) {
+      await deleteCustomItem(item.id)
+      const items = await loadCustomItems()
+      setCustomItems(hydrateCustomItems(items))
+      setLightboxIndex(null)
+      setActiveCardIndex((prev) => Math.max(0, prev - 1))
+      showToast(`已永久移出「${item.title}」`)
+      return
+    }
+
+    setHiddenBuiltInIds((prev) => {
+      const next = new Set(prev)
+      next.add(item.id)
+      saveHiddenBuiltInIds([...next])
+      return next
+    })
     setLightboxIndex(null)
     setActiveCardIndex((prev) => Math.max(0, prev - 1))
-    showToast('已移出该张藏品')
+    showToast(`已将「${item.title}」移入馆长回收站（随时可恢复）`)
+  }
+
+  const handleRestoreBuiltInItem = (itemId: string) => {
+    setHiddenBuiltInIds((prev) => {
+      const next = new Set(prev)
+      next.delete(itemId)
+      saveHiddenBuiltInIds([...next])
+      return next
+    })
+    showToast('已从回收站恢复该藏品')
+  }
+
+  const handleRestoreAllBuiltIn = () => {
+    setHiddenBuiltInIds(new Set())
+    saveHiddenBuiltInIds([])
+    showToast('已恢复全部内置藏品')
+  }
+
+  const handleCuratorUnlock = (rememberDevice: boolean) => {
+    persistCuratorUnlocked(rememberDevice)
+    setIsCurator(true)
+    showToast('馆长权限已解锁：支持下载、删除、上传与编辑')
+  }
+
+  const handleCuratorLock = () => {
+    clearCuratorUnlocked()
+    setIsCurator(false)
+    setCreateModalOpen(false)
+    showToast('已锁定退出馆长模式，切换回纯净访客视角')
   }
 
   const handleSaveNote = (itemId: string, note: string) => {
@@ -515,21 +605,63 @@ export default function App() {
             <span>{isGallery ? '暗夜藏馆' : '明亮画廊'}</span>
           </button>
 
+          {/* Curator Mode Lock / Control Pill */}
           <button
             type="button"
-            onClick={() => setCreateModalOpen(true)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition ${
-              isGallery
-                ? 'bg-[#1C1916] text-[#F8F5EE] hover:bg-[#332E28]'
-                : 'bg-[#DFBD82] text-[#14100C] hover:bg-[#EBD09F]'
+            onClick={() => setCuratorModalOpen(true)}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
+              isCurator
+                ? isGallery
+                  ? 'border-[#8B6A3C]/45 bg-[#8B6A3C]/12 text-[#8B6A3C] font-medium hover:bg-[#8B6A3C]/18'
+                  : 'border-[#DFBD82]/48 bg-[#DFBD82]/14 text-[#EBD09F] font-medium hover:bg-[#DFBD82]/22'
+                : isGallery
+                  ? 'border-[#1C1916]/14 bg-white/75 text-[#1C1916]/78 hover:bg-white hover:text-[#1C1916]'
+                  : 'border-[#E6C792]/18 bg-[#18130F]/80 text-[#E7DAC6]/78 hover:border-[#D4AF72]/45 hover:text-[#F3ECE1]'
             }`}
+            title={
+              isCurator
+                ? '馆长模式已开启（点击打开回收站或锁定退出 · Ctrl+Shift+L）'
+                : '馆长身份验证（解锁上传、删图、下载与编辑 · Ctrl+Shift+L）'
+            }
           >
             <Icon size={14}>
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
+              {isCurator ? (
+                <>
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                </>
+              ) : (
+                <>
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </>
+              )}
             </Icon>
-            <span>新建卡盒</span>
+            <span>{isCurator ? '馆长模式' : '馆长'}</span>
+            {isCurator && hiddenBuiltInItems.length > 0 && (
+              <span className="font-mono-tech rounded-full bg-current/15 px-1.5 py-0.2 text-[10px]">
+                {hiddenBuiltInItems.length}
+              </span>
+            )}
           </button>
+
+          {isCurator && (
+            <button
+              type="button"
+              onClick={() => setCreateModalOpen(true)}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-medium transition ${
+                isGallery
+                  ? 'bg-[#1C1916] text-[#F8F5EE] hover:bg-[#332E28]'
+                  : 'bg-[#DFBD82] text-[#14100C] hover:bg-[#EBD09F]'
+              }`}
+            >
+              <Icon size={14}>
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </Icon>
+              <span>新建卡盒</span>
+            </button>
+          )}
         </div>
         </div>
       </header>
@@ -540,6 +672,7 @@ export default function App() {
           <CrateTray
             deck={openDeck}
             theme={theme}
+            isCurator={isCurator}
             viewMode={trayViewMode}
             activeIndex={activeCardIndex}
             pinnedCoverIds={coverPins[openDeck.id] ?? []}
@@ -558,6 +691,7 @@ export default function App() {
           <VaultShelf
             decks={allDecks}
             theme={theme}
+            isCurator={isCurator}
             filter={shelfFilter}
             favoriteIds={favoriteIds}
             coverPins={coverPins}
@@ -583,6 +717,7 @@ export default function App() {
           items={openDeck.items}
           index={lightboxIndex}
           theme={theme}
+          isCurator={isCurator}
           isFavorite={favoriteIds.has(openDeck.items[lightboxIndex].id)}
           isPinnedCover={(coverPins[openDeck.id] ?? []).includes(openDeck.items[lightboxIndex].id)}
           pinnedCount={(coverPins[openDeck.id] ?? []).length}
@@ -592,7 +727,7 @@ export default function App() {
           getNote={getNote}
           onSaveNote={handleSaveNote}
           onSaveTitle={handleSaveTitle}
-          onDeleteCustomItem={(id) => void handleDeleteCustomItem(id)}
+          onDeleteItem={(item) => void handleDeleteItem(item)}
           onChangeIndex={(next) => {
             setLightboxIndex(next)
             setActiveCardIndex(next)
@@ -619,13 +754,27 @@ export default function App() {
         />
       )}
 
-      {/* Create New Custom Deck Modal */}
-      {createModalOpen && (
+      {/* Create New Custom Deck Modal (Curator Only) */}
+      {isCurator && createModalOpen && (
         <CreateDeckModal
           theme={theme}
           nextIndex={allDecks.length + 1}
           onClose={() => setCreateModalOpen(false)}
           onCreate={(payload) => void handleCreateDeck(payload)}
+        />
+      )}
+
+      {/* Curator Access PIN Modal & Recycle Bin Drawer */}
+      {curatorModalOpen && (
+        <CuratorModal
+          theme={theme}
+          isCurator={isCurator}
+          hiddenBuiltInItems={hiddenBuiltInItems}
+          onUnlock={handleCuratorUnlock}
+          onLock={handleCuratorLock}
+          onRestoreBuiltInItem={handleRestoreBuiltInItem}
+          onRestoreAllBuiltIn={handleRestoreAllBuiltIn}
+          onClose={() => setCuratorModalOpen(false)}
         />
       )}
 

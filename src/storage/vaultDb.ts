@@ -7,6 +7,7 @@ const STORE_ITEMS = 'custom_items'
 const NOTES_STORAGE_KEY = 'atelier_vault_notes_v1'
 const FAVORITES_STORAGE_KEY = 'atelier_vault_favorites_v1'
 const COVER_PINS_STORAGE_KEY = 'atelier_vault_cover_pins_v1'
+const HIDDEN_BUILTIN_KEY = 'atelier_vault_hidden_builtin_v1'
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -159,6 +160,24 @@ export function loadCoverPins(): Record<string, string[]> {
 export function saveCoverPins(pins: Record<string, string[]>): void {
   try {
     localStorage.setItem(COVER_PINS_STORAGE_KEY, JSON.stringify(pins))
+  } catch {
+    // ignore quota error
+  }
+}
+
+export function loadHiddenBuiltInIds(): string[] {
+  try {
+    const raw = localStorage.getItem(HIDDEN_BUILTIN_KEY)
+    if (!raw) return []
+    return JSON.parse(raw) as string[]
+  } catch {
+    return []
+  }
+}
+
+export function saveHiddenBuiltInIds(ids: string[]): void {
+  try {
+    localStorage.setItem(HIDDEN_BUILTIN_KEY, JSON.stringify(ids))
   } catch {
     // ignore quota error
   }

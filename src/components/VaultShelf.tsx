@@ -68,6 +68,7 @@ function pickRepresentativeCards(
 interface VaultShelfProps {
   decks: SeedDeck[]
   theme: VaultTheme
+  isCurator: boolean
   filter: ShelfFilter
   favoriteIds: Set<string>
   coverPins: Record<string, string[]>
@@ -86,6 +87,7 @@ interface VaultShelfProps {
 export function VaultShelf({
   decks,
   theme,
+  isCurator,
   filter,
   favoriteIds,
   coverPins,
@@ -108,7 +110,7 @@ export function VaultShelf({
 
   const slots: Array<{ type: 'deck'; deck: SeedDeck } | { type: 'create' }> = [
     ...visibleDecks.map((deck) => ({ type: 'deck' as const, deck })),
-    ...(filter === 'all' ? [{ type: 'create' as const }] : []),
+    ...(filter === 'all' && isCurator ? [{ type: 'create' as const }] : []),
   ]
   const rows: Array<typeof slots> = []
   for (let i = 0; i < slots.length; i += 3) {
@@ -465,7 +467,7 @@ export function VaultShelf({
                           </h3>
                         </div>
 
-                        {!deck.isBuiltIn && (
+                        {isCurator && !deck.isBuiltIn && (
                           <button
                             type="button"
                             onClick={(e) => {

@@ -9,6 +9,7 @@ interface CollectorLightboxProps {
   items: VaultItem[]
   index: number
   theme: VaultTheme
+  isCurator: boolean
   isFavorite: boolean
   isPinnedCover: boolean
   pinnedCount: number
@@ -18,7 +19,7 @@ interface CollectorLightboxProps {
   getNote: (item: VaultItem) => string
   onSaveNote: (itemId: string, note: string) => void
   onSaveTitle: (itemId: string, title: string) => void
-  onDeleteCustomItem: (itemId: string) => void
+  onDeleteItem: (item: VaultItem) => void
   onChangeIndex: (nextIdx: number) => void
   onClose: () => void
 }
@@ -34,6 +35,7 @@ export function CollectorLightbox({
   items,
   index,
   theme,
+  isCurator,
   isFavorite,
   isPinnedCover,
   pinnedCount,
@@ -43,7 +45,7 @@ export function CollectorLightbox({
   getNote,
   onSaveNote,
   onSaveTitle,
-  onDeleteCustomItem,
+  onDeleteItem,
   onChangeIndex,
   onClose,
 }: CollectorLightboxProps) {
@@ -52,6 +54,7 @@ export function CollectorLightbox({
   const [copiedHex, setCopiedHex] = useState<string | null>(null)
   const [livePaused, setLivePaused] = useState(false)
   const [autoPlay, setAutoPlay] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [draftTitle, setDraftTitle] = useState(item?.title ?? '')
   const [draftNote, setDraftNote] = useState(item ? getNote(item) : '')
 
@@ -59,9 +62,16 @@ export function CollectorLightbox({
     if (!item) return
     setFlipped(false)
     setLivePaused(false)
+    setConfirmDelete(false)
     setDraftTitle(item.title)
     setDraftNote(getNote(item))
   }, [item?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!confirmDelete) return
+    const t = window.setTimeout(() => setConfirmDelete(false), 3200)
+    return () => window.clearTimeout(t)
+  }, [confirmDelete])
 
   // Optional Museum Slideshow Auto-Play (glides smoothly every 4.2s while on front face)
   useEffect(() => {
@@ -119,6 +129,23 @@ export function CollectorLightbox({
     a.href = item.imageUrl
     a.download = `${item.title}.webp`
     a.click()
+  }
+
+  const handleDownloadVideo = () => {
+    if (!item.liveVideoUrl) return
+    const a = document.createElement('a')
+    a.href = item.liveVideoUrl
+    a.download = `${item.title}_live.mp4`
+    a.click()
+  }
+
+  const handleDeleteClick = () => {
+    if (!confirmDelete) {
+      setConfirmDelete(true)
+      return
+    }
+    setConfirmDelete(false)
+    onDeleteItem(item)
   }
 
   return (
@@ -265,25 +292,36 @@ export function CollectorLightbox({
                   />
                 </div>
 
-                {/* Editable Card Title */}
-                <label className="block">
-                  <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
-                    藏品题名 · TITLE
-                  </span>
-                  <input
-                    type="text"
-                    value={draftTitle}
-                    onChange={(e) => {
-                      setDraftTitle(e.target.value)
-                      onSaveTitle(item.id, e.target.value)
-                    }}
-                    className={`font-editorial mt-1 w-full rounded-lg border bg-transparent px-3 py-1.5 text-[18px] font-medium tracking-[0.06em] focus:outline-none ${
-                      isGallery
-                        ? 'border-[#1C1916]/14 focus:border-[#8B6A3C]'
-                        : 'border-white/12 focus:border-[#D4AF72]'
-                    }`}
-                  />
-                </label>
+                {/* Card Title (Editable in Curator Mode, Read-Only Plaque for Visitors) */}
+                {isCurator ? (
+                  <label className="block">
+                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
+                      藏品题名 · TITLE（可编辑）
+                    </span>
+                    <input
+                      type="text"
+                      value={draftTitle}
+                      onChange={(e) => {
+                        setDraftTitle(e.target.value)
+                        onSaveTitle(item.id, e.target.value)
+                      }}
+                      className={`font-editorial mt-1 w-full rounded-lg border bg-transparent px-3 py-1.5 text-[18px] font-medium tracking-[0.06em] focus:outline-none ${
+                        isGallery
+                          ? 'border-[#1C1916]/14 focus:border-[#8B6A3C]'
+                          : 'border-white/12 focus:border-[#D4AF72]'
+                      }`}
+                    />
+                  </label>
+                ) : (
+                  <div>
+                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
+                      藏品题名 · TITLE
+                    </span>
+                    <p className="font-editorial mt-1 text-[20px] font-medium tracking-[0.07em]">
+                      {draftTitle}
+                    </p>
+                  </div>
+                )}
 
                 {/* Auto-Extracted 5-Color Swatch Strip (Click to Copy Hex) */}
                 <div>
@@ -322,26 +360,43 @@ export function CollectorLightbox({
                   </div>
                 </div>
 
-                {/* Editable Prompt / Story Notes (Auto-Saved Locally) */}
-                <label className="block flex-1">
-                  <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
-                    提示词 / 拍摄故事笔记 · NOTES（自动保存）
-                  </span>
-                  <textarea
-                    rows={isLand ? 3 : 6}
-                    value={draftNote}
-                    onChange={(e) => {
-                      setDraftNote(e.target.value)
-                      onSaveNote(item.id, e.target.value)
-                    }}
-                    placeholder="在这里记录你的 Krea2 提示词、LoRA 配方或这张照片背后的故事..."
-                    className={`mt-1.5 w-full resize-none rounded-xl border p-3 text-[12.5px] leading-[1.65] focus:outline-none ${
-                      isGallery
-                        ? 'border-[#1C1916]/14 bg-white/70 focus:border-[#8B6A3C]'
-                        : 'border-white/12 bg-white/[0.04] focus:border-[#D4AF72]'
-                    }`}
-                  />
-                </label>
+                {/* Prompt / Story Notes (Editable in Curator Mode, Read-Only in Visitor Mode) */}
+                {isCurator ? (
+                  <label className="block flex-1">
+                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
+                      提示词 / 拍摄故事笔记 · NOTES（自动保存）
+                    </span>
+                    <textarea
+                      rows={isLand ? 3 : 6}
+                      value={draftNote}
+                      onChange={(e) => {
+                        setDraftNote(e.target.value)
+                        onSaveNote(item.id, e.target.value)
+                      }}
+                      placeholder="在这里记录你的 Krea2 提示词、LoRA 配方或这张照片背后的故事..."
+                      className={`mt-1.5 w-full resize-none rounded-xl border p-3 text-[12.5px] leading-[1.65] focus:outline-none ${
+                        isGallery
+                          ? 'border-[#1C1916]/14 bg-white/70 focus:border-[#8B6A3C]'
+                          : 'border-white/12 bg-white/[0.04] focus:border-[#D4AF72]'
+                      }`}
+                    />
+                  </label>
+                ) : (
+                  <div className="flex-1">
+                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
+                      馆藏注解 · CURATOR NOTE
+                    </span>
+                    <div
+                      className={`mt-1.5 rounded-xl border p-3 text-[12.5px] leading-[1.7] opacity-85 ${
+                        isGallery
+                          ? 'border-[#1C1916]/10 bg-white/55'
+                          : 'border-white/8 bg-white/[0.03]'
+                      }`}
+                    >
+                      {draftNote}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="relative z-10 flex items-center justify-between pt-2 text-[10.5px] opacity-55">
@@ -355,7 +410,7 @@ export function CollectorLightbox({
 
       {/* Bottom Action Dock */}
       <div
-        className={`flex flex-wrap items-center justify-center gap-2 rounded-full border px-3 py-1.5 backdrop-blur-xl ${
+        className={`flex max-w-[96vw] flex-wrap items-center justify-center gap-1.5 rounded-full border px-2.5 py-1.5 backdrop-blur-xl ${
           isGallery
             ? 'border-[#1C1916]/12 bg-white/82 text-[#1C1916] shadow-lg'
             : 'border-[#E6C792]/18 bg-[#18130F]/88 text-[#F3ECE1] shadow-2xl'
@@ -368,11 +423,12 @@ export function CollectorLightbox({
             vaultAudio.playCardFlip180()
             setFlipped((v) => !v)
           }}
-          className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-medium transition ${
+          className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[11.5px] font-medium transition ${
             isGallery
               ? 'bg-[#1C1916] text-[#F8F5EE] hover:bg-[#332E28]'
               : 'bg-[#DFBD82] text-[#14100C] hover:bg-[#EBD09F]'
           }`}
+          title="翻转卡片查看背面铭牌与色卡（快捷键 Space）"
         >
           <Icon size={14}>
             <polyline points="17 1 21 5 17 9" />
@@ -380,39 +436,41 @@ export function CollectorLightbox({
             <polyline points="7 23 3 19 7 15" />
             <path d="M21 13v2a4 4 0 0 1-4 4H3" />
           </Icon>
-          <span>{flipped ? '翻转正面 (Space)' : '翻转卡背铭牌 (Space)'}</span>
+          <span>{flipped ? '翻转正面' : '翻转卡背'}</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onToggleCoverPin(deck.id, item.id)}
-          className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] transition ${
-            isPinnedCover
-              ? isGallery
-                ? 'bg-[#8B6A3C]/14 text-[#8B6A3C] font-medium'
-                : 'bg-[#DFBD82]/18 text-[#EBD09F] font-medium'
-              : isGallery
-                ? 'hover:bg-[#1C1916]/8'
-                : 'hover:bg-white/10'
-          }`}
-          title="将此张设为首页卡盒展示的 4 张封面之一"
-        >
-          <Icon size={14}>
-            <path d="M12 17v5" />
-            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-          </Icon>
-          <span>{isPinnedCover ? `已选封面 (${pinnedCount}/4)` : '设为封面'}</span>
-        </button>
+        {isCurator && (
+          <button
+            type="button"
+            onClick={() => onToggleCoverPin(deck.id, item.id)}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
+              isPinnedCover
+                ? isGallery
+                  ? 'bg-[#8B6A3C]/14 text-[#8B6A3C] font-medium'
+                  : 'bg-[#DFBD82]/18 text-[#EBD09F] font-medium'
+                : isGallery
+                  ? 'hover:bg-[#1C1916]/8'
+                  : 'hover:bg-white/10'
+            }`}
+            title="将此张设为首页卡盒展示的 4 张封面之一"
+          >
+            <Icon size={13}>
+              <path d="M12 17v5" />
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+            </Icon>
+            <span>{isPinnedCover ? `封面 (${pinnedCount}/4)` : '设为封面'}</span>
+          </button>
+        )}
 
         <button
           type="button"
           onClick={onBlindBoxRedraw}
-          className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] transition ${
+          className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
             isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
           }`}
           title="全馆随机再抽一张盲盒藏品"
         >
-          <Icon size={14}>
+          <Icon size={13}>
             <polyline points="16 3 21 3 21 8" />
             <line x1="4" y1="20" x2="21" y2="3" />
             <polyline points="21 16 21 21 16 21" />
@@ -426,11 +484,11 @@ export function CollectorLightbox({
           <button
             type="button"
             onClick={() => setLivePaused((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] transition ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
               isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
             }`}
           >
-            <Icon size={14}>
+            <Icon size={13}>
               {livePaused ? (
                 <polygon points="6 4 20 12 6 20 6 4" />
               ) : (
@@ -447,7 +505,7 @@ export function CollectorLightbox({
         <button
           type="button"
           onClick={() => onToggleFavorite(item.id)}
-          className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] transition ${
+          className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
             isFavorite
               ? isGallery
                 ? 'bg-[#8B6A3C]/14 text-[#8B6A3C] font-medium'
@@ -458,7 +516,7 @@ export function CollectorLightbox({
           }`}
           title="点亮或取消星标精选"
         >
-          <Icon size={14}>
+          <Icon size={13}>
             <polygon
               points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
               fill={isFavorite ? 'currentColor' : 'none'}
@@ -471,7 +529,7 @@ export function CollectorLightbox({
           <button
             type="button"
             onClick={() => setAutoPlay((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] transition ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
               autoPlay
                 ? isGallery
                   ? 'bg-[#1C1916]/12 text-[#1C1916] font-medium'
@@ -482,7 +540,7 @@ export function CollectorLightbox({
             }`}
             title="开启/暂停 4.2 秒自动展播"
           >
-            <Icon size={14}>
+            <Icon size={13}>
               {autoPlay ? (
                 <>
                   <rect x="6" y="4" width="4" height="16" />
@@ -496,37 +554,64 @@ export function CollectorLightbox({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] transition ${
-            isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
-          }`}
-        >
-          <Icon size={14}>
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </Icon>
-          <span>下载藏品</span>
-        </button>
+        {isCurator && (
+          <>
+            <button
+              type="button"
+              onClick={handleDownload}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
+                isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
+              }`}
+              title="下载高清藏品图片"
+            >
+              <Icon size={13}>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </Icon>
+              <span>下载原图</span>
+            </button>
 
-        {!item.isBuiltIn && (
-          <button
-            type="button"
-            onClick={() => onDeleteCustomItem(item.id)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] transition ${
-              isGallery
-                ? 'text-[#B43B2B] hover:bg-[#B43B2B]/10'
-                : 'text-[#F07868] hover:bg-[#F07868]/12'
-            }`}
-          >
-            <Icon size={14}>
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-            </Icon>
-            <span>移出卡盒</span>
-          </button>
+            {item.liveVideoUrl && (
+              <button
+                type="button"
+                onClick={handleDownloadVideo}
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
+                  isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
+                }`}
+                title="下载 Live 微动 MP4 原视频"
+              >
+                <Icon size={13}>
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <polygon points="10 9 15 12 10 15 10 9" />
+                </Icon>
+                <span>下载微动</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleDeleteClick}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
+                confirmDelete
+                  ? 'bg-[#C94435] text-white font-medium'
+                  : isGallery
+                    ? 'text-[#B43B2B] hover:bg-[#B43B2B]/10'
+                    : 'text-[#F07868] hover:bg-[#F07868]/12'
+              }`}
+              title={
+                item.isBuiltIn
+                  ? '将此内置藏品移入馆长回收站（随时可恢复）'
+                  : '从本地永久移出此个人导入藏品'
+              }
+            >
+              <Icon size={13}>
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              </Icon>
+              <span>{confirmDelete ? '确认删除?' : '删除藏品'}</span>
+            </button>
+          </>
         )}
       </div>
     </div>
