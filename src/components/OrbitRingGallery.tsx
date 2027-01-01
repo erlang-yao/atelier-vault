@@ -229,9 +229,9 @@ export function OrbitRingGallery({
     }
 
     const rect = stage.getBoundingClientRect()
-    const dpr = liteMode ? 1 : Math.min(2, window.devicePixelRatio || 1)
-    const maxTrailLen = liteMode ? 12 : 26
-    const maxSparks = liteMode ? 90 : 360
+    const dpr = liteMode ? 1 : Math.min(1.5, window.devicePixelRatio || 1)
+    const maxTrailLen = liteMode ? 10 : 14
+    const maxSparks = liteMode ? 60 : 140
     const cw = Math.max(320, rect.width)
     const ch = Math.max(320, rect.height)
     canvas.width = Math.round(cw * dpr)
@@ -239,23 +239,25 @@ export function OrbitRingGallery({
     const ctx = canvas.getContext('2d')
     if (!ctx) return () => window.clearTimeout(settleTimer)
 
-    // Bottom slipcase portal launch points
+    // 5 spread launch portals + prime-hashed bezier arcs so cards fan out organically (zero 2-clump split!)
     const origins = [
-      { x: cw * 0.34, y: ch * 0.93 },
-      { x: cw * 0.5, y: ch * 0.95 },
-      { x: cw * 0.66, y: ch * 0.93 },
+      { x: cw * 0.18, y: ch * 0.94 },
+      { x: cw * 0.34, y: ch * 0.96 },
+      { x: cw * 0.5, y: ch * 0.97 },
+      { x: cw * 0.66, y: ch * 0.96 },
+      { x: cw * 0.82, y: ch * 0.94 },
     ]
     const rainbowAccents = ['#FFE499', '#6CF4FF', '#D68CFF', '#FF8CC6', '#72F5BA']
 
     const comets: CometParticle[] = entries.map((entry, idx) => {
-      const origin = origins[idx % origins.length]
+      const origin = origins[(idx * 2 + entry.tier + 3) % origins.length]
       const rad = (entry.angleDeg * Math.PI) / 180
       const endX = cw * 0.5 + Math.sin(rad) * Math.min(cw * 0.45, 500)
       const endY = ch * 0.5 + entry.yOffset * 0.88 - Math.cos(rad) * 36
-      const spiralDir = entry.tier === 0 ? -1 : 1
-      const sweep = 160 + (idx % 5) * 44
-      const ctrlX = (origin.x + endX) * 0.5 + spiralDir * sweep
-      const ctrlY = Math.min(origin.y, endY) - 110 - (idx % 4) * 36
+      const arcHash = ((idx * 37 + entry.tier * 13 + 7) % 11) - 5 // -5..+5 organic spread
+      const ctrlX = (origin.x + endX) * 0.5 + arcHash * 54
+      const ctrlY = Math.min(origin.y, endY) - 65 - ((idx * 29) % 180)
+      const jitter = (idx * 53) % 180
       return {
         startX: origin.x,
         startY: origin.y,
@@ -263,8 +265,8 @@ export function OrbitRingGallery({
         ctrlY,
         endX,
         endY,
-        delay: Math.min(720, idx * 13),
-        duration: 1080 + (idx % 5) * 75,
+        delay: Math.min(920, idx * 14 + jitter),
+        duration: 860 + (idx % 5) * 65,
         color: entry.item.ambientHex,
         secondaryColor: rainbowAccents[idx % rainbowAccents.length],
         landed: false,
@@ -337,7 +339,7 @@ export function OrbitRingGallery({
           if (c.trail.length > maxTrailLen) c.trail.shift()
 
           // Shed glowing stardust wake sparks while streaking across screen
-          if (localT > 0.05 && localT < 0.92 && Math.random() < (liteMode ? 0.2 : 0.42) && wakeSparks.length < maxSparks) {
+          if (localT > 0.05 && localT < 0.92 && Math.random() < (liteMode ? 0.1 : 0.2) && wakeSparks.length < maxSparks) {
             wakeSparks.push({
               x: x + (Math.random() - 0.5) * 8,
               y: y + (Math.random() - 0.5) * 8,
@@ -377,50 +379,45 @@ export function OrbitRingGallery({
 
         if (c.trail.length >= 2) {
           const tailFade = localT > 1 ? Math.max(0, 1 - (localT - 1) * 2.2) : 1
+          const first = c.trail[0]
+          const last = c.trail[c.trail.length - 1]
+          const midIdx = Math.floor(c.trail.length * 0.45)
+
+          ctx.lineCap = 'round'
+          ctx.lineJoin = 'round'
+
+          // Fast batched gradient glow ribbon (2 stroke calls per comet instead of 75!)
+          const outerGrad = ctx.createLinearGradient(first.x, first.y, last.x, last.y)
+          outerGrad.addColorStop(0, 'rgba(0,0,0,0)')
+          outerGrad.addColorStop(0.65, c.color)
+          outerGrad.addColorStop(1, c.secondaryColor)
+          ctx.strokeStyle = outerGrad
+          ctx.globalAlpha = tailFade * (isGallery ? 0.48 : 0.78)
+          ctx.lineWidth = liteMode ? 6 : 8.5
+          ctx.beginPath()
+          ctx.moveTo(first.x, first.y)
           for (let i = 1; i < c.trail.length; i++) {
-            const p0 = c.trail[i - 1]
-            const p1 = c.trail[i]
-            const frac = i / c.trail.length
-            const strength = frac * frac * tailFade
-            if (strength <= 0.015) continue
-
-            ctx.lineCap = 'round'
-
-            // Layer A: Wide Outer Plasma Glow Ribbon
-            ctx.strokeStyle = c.color
-            ctx.globalAlpha = strength * (isGallery ? 0.22 : 0.34)
-            ctx.lineWidth = 4 + frac * 14
-            ctx.beginPath()
-            ctx.moveTo(p0.x, p0.y)
-            ctx.lineTo(p1.x, p1.y)
-            ctx.stroke()
-
-            // Layer B: Vivid Chromatic Mid Ribbon
-            ctx.strokeStyle = frac > 0.55 ? c.secondaryColor : c.color
-            ctx.globalAlpha = strength * (isGallery ? 0.58 : 0.85)
-            ctx.lineWidth = 1.6 + frac * 5.2
-            ctx.beginPath()
-            ctx.moveTo(p0.x, p0.y)
-            ctx.lineTo(p1.x, p1.y)
-            ctx.stroke()
-
-            // Layer C: Incandescent White-Gold Core Filament
-            ctx.strokeStyle = '#FFFBEF'
-            ctx.globalAlpha = strength * (isGallery ? 0.5 : 0.96)
-            ctx.lineWidth = 0.8 + frac * 1.9
-            ctx.beginPath()
-            ctx.moveTo(p0.x, p0.y)
-            ctx.lineTo(p1.x, p1.y)
-            ctx.stroke()
+            ctx.lineTo(c.trail[i].x, c.trail[i].y)
           }
+          ctx.stroke()
+
+          // Crisp incandescent white-gold core streak over leading half
+          ctx.strokeStyle = '#FFFBEF'
+          ctx.globalAlpha = tailFade * (isGallery ? 0.46 : 0.92)
+          ctx.lineWidth = liteMode ? 1.6 : 2.1
+          ctx.beginPath()
+          ctx.moveTo(c.trail[midIdx].x, c.trail[midIdx].y)
+          for (let i = midIdx + 1; i < c.trail.length; i++) {
+            ctx.lineTo(c.trail[i].x, c.trail[i].y)
+          }
+          ctx.stroke()
 
           // Radiant Starburst Comet Head Flare
           if (localT <= 1.04) {
-            const head = c.trail[c.trail.length - 1]
             const headAlpha = Math.max(0, 1 - Math.max(0, localT - 0.82) * 4.5)
             ctx.globalAlpha = headAlpha * (isGallery ? 0.72 : 1)
             ctx.fillStyle = '#FFFDF2'
-            drawStar(head.x, head.y, 4.6)
+            drawStar(last.x, last.y, 4.6)
           }
         }
       }
@@ -494,6 +491,7 @@ export function OrbitRingGallery({
   // 60fps 3-Tier Counter-Rotating Orbit Physics Loop!
   useEffect(() => {
     let rafId = 0
+    let lastWorldKey = ''
     const loop = () => {
       if (!draggingRef.current) {
         // User kinetic inertia drives center directly, top & bottom counter-glide smoothly!
@@ -514,7 +512,11 @@ export function OrbitRingGallery({
       pitchXRef.current += (targetPitchXRef.current - pitchXRef.current) * 0.08
 
       if (worldRef.current) {
-        worldRef.current.style.transform = `translate3d(0, 0, ${cameraZRef.current}px) rotateX(${pitchXRef.current.toFixed(2)}deg)`
+        const wKey = `${cameraZRef.current.toFixed(0)}:${pitchXRef.current.toFixed(2)}`
+        if (wKey !== lastWorldKey) {
+          lastWorldKey = wKey
+          worldRef.current.style.transform = `translate3d(0, 0, ${cameraZRef.current}px) rotateX(${pitchXRef.current.toFixed(2)}deg)`
+        }
       }
       if (tierTopRef.current) {
         tierTopRef.current.style.transform = `rotateY(${rotTopRef.current.toFixed(2)}deg)`
@@ -579,7 +581,7 @@ export function OrbitRingGallery({
     list.map((entry) => {
       const isHovered = hoveredEntry?.item.id === entry.item.id
       const popZ = isHovered ? 38 : 0
-      const launchDelay = Math.min(580, entry.globalIdx * 11)
+      const launchDelay = Math.min(820, entry.globalIdx * 12 + ((entry.globalIdx * 53) % 160))
 
       // During initial slipcase fly-out frame, cards start clustered at bottom slipcase portal and spiral out!
       const transformStr = assembling
@@ -622,13 +624,9 @@ export function OrbitRingGallery({
               ? isGallery
                 ? `0 22px 36px rgba(18,16,14,0.34), 0 0 0 2px ${entry.item.ambientHex}`
                 : `0 24px 44px rgba(0,0,0,0.88), 0 0 28px ${entry.item.ambientHex}aa, 0 0 0 1.5px #FFF0B8`
-              : liteMode
-                ? isGallery
-                  ? '0 6px 14px rgba(18,16,14,0.18)'
-                  : '0 8px 18px rgba(0,0,0,0.62)'
-                : isGallery
-                  ? '0 12px 24px rgba(18,16,14,0.18)'
-                  : `0 16px 32px rgba(0,0,0,0.72), 0 0 12px ${entry.item.ambientHex}28`,
+              : isGallery
+                ? '0 6px 14px rgba(18,16,14,0.16)'
+                : '0 8px 18px rgba(0,0,0,0.58)',
           }}
           className={`absolute top-0 left-0 overflow-hidden rounded-[12px] border text-left focus:outline-none ${
             isGallery ? 'bg-[#141312]' : 'bg-[#16120E]'
@@ -793,8 +791,8 @@ export function OrbitRingGallery({
                 ambientHex={hoveredEntry?.item.ambientHex ?? '#68DBFF'}
                 theme={theme}
                 size={760}
-                vibrant
-                liteMode={liteMode}
+                vibrant={false}
+                liteMode
               />
             </div>
           )}
@@ -804,7 +802,7 @@ export function OrbitRingGallery({
             <div
               ref={tierTopRef}
               className="absolute top-0 left-0 h-0 w-0"
-              style={{ transformStyle: 'preserve-3d' }}
+              style={{ transformStyle: 'preserve-3d', willChange: 'transform' }}
             >
               {renderRingCards(topEntries)}
             </div>
@@ -814,7 +812,7 @@ export function OrbitRingGallery({
           <div
             ref={tierMidRef}
             className="absolute top-0 left-0 h-0 w-0"
-            style={{ transformStyle: 'preserve-3d' }}
+            style={{ transformStyle: 'preserve-3d', willChange: 'transform' }}
           >
             {renderRingCards(midEntries)}
           </div>
@@ -824,7 +822,7 @@ export function OrbitRingGallery({
             <div
               ref={tierBotRef}
               className="absolute top-0 left-0 h-0 w-0"
-              style={{ transformStyle: 'preserve-3d' }}
+              style={{ transformStyle: 'preserve-3d', willChange: 'transform' }}
             >
               {renderRingCards(botEntries)}
             </div>
