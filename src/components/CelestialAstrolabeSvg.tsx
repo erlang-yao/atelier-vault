@@ -84,6 +84,7 @@ interface CelestialAstrolabeSvgProps {
   theme?: VaultTheme
   size?: number
   vibrant?: boolean
+  liteMode?: boolean
   className?: string
 }
 
@@ -114,10 +115,12 @@ export function CelestialAstrolabeSvg({
   theme = 'nocturne',
   size = 640,
   vibrant = false,
+  liteMode = false,
   className = '',
 }: CelestialAstrolabeSvgProps) {
   const uid = useId().replace(/:/g, '')
   const isGallery = theme === 'gallery'
+  const useBloom = !isGallery && !liteMode
   const resolved = archetype ?? pickMagicArrayForColor(ambientHex).id
 
   // Derive bespoke harmonious 4-color triad anchored to the artwork's real palette + archetype
@@ -213,17 +216,19 @@ export function CelestialAstrolabeSvg({
           <stop offset="100%" stopColor={primary} />
         </linearGradient>
 
-        {/* Dual-Pass Intense Neon Super-Bloom Filter (Tight Core + Wide Halo) */}
-        <filter id={`arrBloom-${uid}`} x="-40%" y="-40%" width="180%" height="180%">
-          <feGaussianBlur in="SourceGraphic" stdDeviation={vibrant ? '3.2' : '2.0'} result="tightGlow" />
-          <feGaussianBlur in="SourceGraphic" stdDeviation={vibrant ? '10.5' : '5.5'} result="wideGlow" />
-          <feMerge>
-            <feMergeNode in="wideGlow" />
-            <feMergeNode in="tightGlow" />
-            <feMergeNode in="tightGlow" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
+        {/* Dual-Pass Intense Neon Super-Bloom Filter (Desktop only — bypassed on mobile to prevent GPU stutter) */}
+        {useBloom && (
+          <filter id={`arrBloom-${uid}`} x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation={vibrant ? '3.2' : '2.0'} result="tightGlow" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation={vibrant ? '10.5' : '5.5'} result="wideGlow" />
+            <feMerge>
+              <feMergeNode in="wideGlow" />
+              <feMergeNode in="tightGlow" />
+              <feMergeNode in="tightGlow" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        )}
       </defs>
 
       {/* Deep Color-Matched Halo Nebula + Volumetric Rotating God-Ray Beams */}
@@ -246,7 +251,7 @@ export function CelestialAstrolabeSvg({
       {/* =====================================================================
        * LAYER 1 (COMMON OUTER ASTROLABE PERIMETER): High-Density 96-Tick Dial
        * =================================================================== */}
-      <g className="astrolabe-spin-slow" filter={vibrant && !isGallery ? `url(#arrBloom-${uid})` : undefined}>
+      <g className="astrolabe-spin-slow" filter={vibrant && useBloom ? `url(#arrBloom-${uid})` : undefined}>
         <circle cx="0" cy="0" r="276" stroke={`url(#arrGradA-${uid})`} strokeOpacity={0.76 * opScale} strokeWidth="1.65" />
         <circle cx="0" cy="0" r="264" stroke={secondary} strokeOpacity={0.48 * opScale} strokeWidth="0.95" strokeDasharray="12 5 2 5" />
         <circle cx="0" cy="0" r="226" stroke={`url(#arrGradB-${uid})`} strokeOpacity={0.72 * opScale} strokeWidth="1.4" />
@@ -294,7 +299,7 @@ export function CelestialAstrolabeSvg({
       {/* =====================================================================
        * LAYER 2 (FAST ORBITAL COMET ARCS — High-Bloom Counter-Rotating Energy Trails)
        * =================================================================== */}
-      <g className="astrolabe-spin-fast-ccw" filter={!isGallery ? `url(#arrBloom-${uid})` : undefined}>
+      <g className="astrolabe-spin-fast-ccw" filter={useBloom ? `url(#arrBloom-${uid})` : undefined}>
         <path d="M 186 -186 A 264 264 0 0 1 262 36" stroke={secondary} strokeWidth="4.2" strokeLinecap="round" strokeOpacity={0.96 * opScale} />
         <path d="M -194 178 A 264 264 0 0 1 -260 -46" stroke={primary} strokeWidth="4.0" strokeLinecap="round" strokeOpacity={0.94 * opScale} />
         <path d="M -70 -248 A 256 256 0 0 1 132 -218" stroke={tertiary} strokeWidth="3.2" strokeLinecap="round" strokeOpacity={0.9 * opScale} />
@@ -310,7 +315,7 @@ export function CelestialAstrolabeSvg({
       {/* 1) SOLAR LOTUS (炽金莲华阵): 12-Petal Double Lotus + 24-Ray Sunburst Crown + Flame Seals */}
       {resolved === 'solar-lotus' && (
         <>
-          <g className="astrolabe-spin-ccw" filter={vibrant && !isGallery ? `url(#arrBloom-${uid})` : undefined}>
+          <g className="astrolabe-spin-ccw" filter={vibrant && useBloom ? `url(#arrBloom-${uid})` : undefined}>
             {/* 24-Ray Solar Burst Star */}
             <polygon points={starPoints(238, 198, 24)} stroke={secondary} strokeOpacity={0.68 * opScale} strokeWidth="1.2" />
             {/* 12 Sculpted Double-Layered Sacred Lotus Petals */}
@@ -357,7 +362,7 @@ export function CelestialAstrolabeSvg({
       {/* 2) AZURE ASTROLABE (苍穹浑仪阵): 36-Tooth Mechanical Tourbillon Gear + Twin Ellipses + 6 Observatory Sub-Seals */}
       {resolved === 'azure-astrolabe' && (
         <>
-          <g className="astrolabe-spin-ccw" filter={vibrant && !isGallery ? `url(#arrBloom-${uid})` : undefined}>
+          <g className="astrolabe-spin-ccw" filter={vibrant && useBloom ? `url(#arrBloom-${uid})` : undefined}>
             {/* 36 Precision Tourbillon Gear Teeth */}
             <polygon points={starPoints(212, 194, 36)} stroke={secondary} strokeOpacity={0.74 * opScale} strokeWidth="1.25" />
             <circle cx="0" cy="0" r="186" stroke={`url(#arrGradB-${uid})`} strokeOpacity={0.78 * opScale} strokeWidth="1.5" />
@@ -391,7 +396,7 @@ export function CelestialAstrolabeSvg({
       {/* 3) JADE BOTANICAL (翡翠青莲阵): 16-Petal Gossamer Filigree Mandala + 8 Jade Crystal Prisms */}
       {resolved === 'jade-botanical' && (
         <>
-          <g className="astrolabe-spin-ccw" filter={vibrant && !isGallery ? `url(#arrBloom-${uid})` : undefined}>
+          <g className="astrolabe-spin-ccw" filter={vibrant && useBloom ? `url(#arrBloom-${uid})` : undefined}>
             {Array.from({ length: 16 }, (_, i) => i * 22.5).map((deg) => (
               <g key={deg} transform={`rotate(${deg})`}>
                 <path
@@ -434,7 +439,7 @@ export function CelestialAstrolabeSvg({
       {/* 4) CRIMSON ECLIPSE (绯红日蚀阵): Gothic Rose-Window 16-Arch Tracery + 8 Cardinal Sword Pointers */}
       {resolved === 'crimson-eclipse' && (
         <>
-          <g className="astrolabe-spin-ccw" filter={vibrant && !isGallery ? `url(#arrBloom-${uid})` : undefined}>
+          <g className="astrolabe-spin-ccw" filter={vibrant && useBloom ? `url(#arrBloom-${uid})` : undefined}>
             {/* Gothic Rose-Window Lancet Arches */}
             {Array.from({ length: 16 }, (_, i) => i * 22.5).map((deg) => (
               <g key={deg} transform={`rotate(${deg})`}>
@@ -470,7 +475,7 @@ export function CelestialAstrolabeSvg({
       {/* 5) AMETHYST PRISM (紫晶棱镜阵): 12 Crystal Crown Shards + Sacred 6-Circle Flower-of-Light Web */}
       {resolved === 'amethyst-prism' && (
         <>
-          <g className="astrolabe-spin-ccw" filter={vibrant && !isGallery ? `url(#arrBloom-${uid})` : undefined}>
+          <g className="astrolabe-spin-ccw" filter={vibrant && useBloom ? `url(#arrBloom-${uid})` : undefined}>
             {/* 12 Faceted Crystal Prism Shards Crown */}
             {spokes12.map((deg, idx) => (
               <g key={deg} transform={`rotate(${deg})`}>
@@ -512,7 +517,7 @@ export function CelestialAstrolabeSvg({
       {/* 6) LUNAR SILVER (银月朔望阵): 8 Orbiting Sculpted Lunar Phases + 12-Point Frost Crystal Star */}
       {resolved === 'lunar-silver' && (
         <>
-          <g className="astrolabe-spin-ccw" filter={vibrant && !isGallery ? `url(#arrBloom-${uid})` : undefined}>
+          <g className="astrolabe-spin-ccw" filter={vibrant && useBloom ? `url(#arrBloom-${uid})` : undefined}>
             <circle cx="0" cy="0" r="236" stroke={secondary} strokeOpacity={0.65 * opScale} strokeWidth="1.3" strokeDasharray="8 6" />
             {/* 8 Sculpted Lunar Phases Orbiting Around the Perimeter */}
             {subSealAngles8.map((deg, idx) => {

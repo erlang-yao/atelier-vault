@@ -1,14 +1,33 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BlindBoxOverlay } from './components/BlindBoxOverlay'
-import { CollectorLightbox } from './components/CollectorLightbox'
-import { ColorConstellationView } from './components/ColorConstellationView'
-import { CrateTray } from './components/CrateTray'
-import { CreateDeckModal } from './components/CreateDeckModal'
-import { CuratorModal } from './components/CuratorModal'
-import { ExhibitionOverlay } from './components/ExhibitionOverlay'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './components/Icons'
-import { OrbitRingGallery } from './components/OrbitRingGallery'
 import { VaultShelf, type ShelfFilter } from './components/VaultShelf'
+
+const BlindBoxOverlay = lazy(() =>
+  import('./components/BlindBoxOverlay').then((m) => ({ default: m.BlindBoxOverlay })),
+)
+const CollectorLightbox = lazy(() =>
+  import('./components/CollectorLightbox').then((m) => ({ default: m.CollectorLightbox })),
+)
+const ColorConstellationView = lazy(() =>
+  import('./components/ColorConstellationView').then((m) => ({
+    default: m.ColorConstellationView,
+  })),
+)
+const CrateTray = lazy(() =>
+  import('./components/CrateTray').then((m) => ({ default: m.CrateTray })),
+)
+const CreateDeckModal = lazy(() =>
+  import('./components/CreateDeckModal').then((m) => ({ default: m.CreateDeckModal })),
+)
+const CuratorModal = lazy(() =>
+  import('./components/CuratorModal').then((m) => ({ default: m.CuratorModal })),
+)
+const ExhibitionOverlay = lazy(() =>
+  import('./components/ExhibitionOverlay').then((m) => ({ default: m.ExhibitionOverlay })),
+)
+const OrbitRingGallery = lazy(() =>
+  import('./components/OrbitRingGallery').then((m) => ({ default: m.OrbitRingGallery })),
+)
 import { SEED_DECKS } from './data/seedCatalog'
 import {
   deleteCustomDeck,
@@ -756,7 +775,7 @@ export default function App() {
             : 'border-white/5 bg-[#0E0C0A]/78'
         }`}
       >
-        <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between px-6 py-3.5 sm:px-10">
+        <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-10 sm:py-3.5">
         <button
           type="button"
           onClick={() => {
@@ -765,9 +784,9 @@ export default function App() {
             setSelectedColorHex(null)
             setHomeMode('shelf')
           }}
-          className="group flex items-baseline gap-3 text-left focus:outline-none"
+          className="group flex shrink-0 items-baseline gap-3 whitespace-nowrap text-left focus:outline-none"
         >
-          <span className="font-editorial text-[21px] font-medium tracking-[0.12em]">
+          <span className="font-editorial whitespace-nowrap text-[19px] font-medium tracking-[0.12em] sm:text-[21px]">
             光影藏阁
           </span>
           <span
@@ -779,7 +798,7 @@ export default function App() {
           </span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <span
             className={`font-mono-tech hidden text-[11.5px] tracking-[0.06em] xl:inline ${
               isGallery ? 'text-[#141312]/58' : 'text-[#E7DAC6]/58'
@@ -989,6 +1008,13 @@ export default function App() {
 
       {/* Main View: Either Architectural Vault Shelf OR Opened 3D Crate Tray */}
       <main className="flex flex-1 flex-col">
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center py-24 text-[12px] tracking-[0.14em] opacity-55">
+              正在展开藏阁视图…
+            </div>
+          }
+        >
         {openDeck ? (
           <CrateTray
             deck={openDeck}
@@ -1063,9 +1089,11 @@ export default function App() {
             onNudgeDeck={handleNudgeDeck}
           />
         )}
+        </Suspense>
       </main>
 
       {/* Lightbox Modal (3D Tilt + Live Photo + 180-deg Card-Back Flip + Recipe + Wallpaper Crop) */}
+      <Suspense fallback={null}>
       {openDeck && lightboxIndex !== null && openDeck.items[lightboxIndex] && (
         <CollectorLightbox
           deck={openDeck}
@@ -1154,6 +1182,7 @@ export default function App() {
           onClose={() => setCuratorModalOpen(false)}
         />
       )}
+      </Suspense>
 
       {/* Ephemeral Toast Notification (Top Floating Pill — never overlaps bottom dock) */}
       {toast && (

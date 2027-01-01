@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import type { SeedDeck, VaultItem, VaultTheme } from '../types/vault'
+import { isMobileLiteMode } from '../utils/mobilePerf'
 import { vaultAudio } from '../utils/vaultAudio'
 import { CelestialAstrolabeSvg } from './CelestialAstrolabeSvg'
 import { Icon } from './Icons'
@@ -79,6 +80,7 @@ export function OrbitRingGallery({
   onBackToShelf,
 }: OrbitRingGalleryProps) {
   const isGallery = theme === 'gallery'
+  const [liteMode] = useState(() => isMobileLiteMode())
   const stageRef = useRef<HTMLDivElement | null>(null)
   const worldRef = useRef<HTMLDivElement | null>(null)
   const tierTopRef = useRef<HTMLDivElement | null>(null)
@@ -221,7 +223,9 @@ export function OrbitRingGallery({
     }
 
     const rect = stage.getBoundingClientRect()
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = liteMode ? 1 : Math.min(2, window.devicePixelRatio || 1)
+    const maxTrailLen = liteMode ? 12 : 26
+    const maxSparks = liteMode ? 90 : 360
     const cw = Math.max(320, rect.width)
     const ch = Math.max(320, rect.height)
     canvas.width = Math.round(cw * dpr)
@@ -324,10 +328,10 @@ export function OrbitRingGallery({
         if (localT <= 1.02) {
           anyActive = true
           c.trail.push({ x, y })
-          if (c.trail.length > 26) c.trail.shift()
+          if (c.trail.length > maxTrailLen) c.trail.shift()
 
           // Shed glowing stardust wake sparks while streaking across screen
-          if (localT > 0.05 && localT < 0.92 && Math.random() < 0.42 && wakeSparks.length < 360) {
+          if (localT > 0.05 && localT < 0.92 && Math.random() < (liteMode ? 0.2 : 0.42) && wakeSparks.length < maxSparks) {
             wakeSparks.push({
               x: x + (Math.random() - 0.5) * 8,
               y: y + (Math.random() - 0.5) * 8,
@@ -610,9 +614,13 @@ export function OrbitRingGallery({
               ? isGallery
                 ? `0 22px 36px rgba(18,16,14,0.34), 0 0 0 2px ${entry.item.ambientHex}`
                 : `0 24px 44px rgba(0,0,0,0.88), 0 0 28px ${entry.item.ambientHex}aa, 0 0 0 1.5px #FFF0B8`
-              : isGallery
-                ? '0 12px 24px rgba(18,16,14,0.18)'
-                : `0 16px 32px rgba(0,0,0,0.72), 0 0 12px ${entry.item.ambientHex}28`,
+              : liteMode
+                ? isGallery
+                  ? '0 6px 14px rgba(18,16,14,0.18)'
+                  : '0 8px 18px rgba(0,0,0,0.62)'
+                : isGallery
+                  ? '0 12px 24px rgba(18,16,14,0.18)'
+                  : `0 16px 32px rgba(0,0,0,0.72), 0 0 12px ${entry.item.ambientHex}28`,
           }}
           className={`absolute top-0 left-0 overflow-hidden rounded-[12px] border text-left focus:outline-none ${
             isGallery ? 'bg-[#141312]' : 'bg-[#16120E]'
@@ -763,6 +771,7 @@ export function OrbitRingGallery({
               theme={theme}
               size={760}
               vibrant
+              liteMode={liteMode}
             />
           </div>
 

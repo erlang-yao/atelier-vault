@@ -11,6 +11,7 @@ interface HoloCardProps {
   enableGyro?: boolean
   gyroRecenterToken?: number
   autoPlayLive?: boolean
+  deferLiveOnMobile?: boolean
   useFullRes?: boolean
   showCaption?: boolean
   ornateFrame?: boolean
@@ -33,6 +34,7 @@ export function HoloCard({
   enableGyro = false,
   gyroRecenterToken = 0,
   autoPlayLive = false,
+  deferLiveOnMobile = false,
   useFullRes = false,
   showCaption = true,
   ornateFrame = false,
@@ -54,7 +56,8 @@ export function HoloCard({
     setFullResLoaded(false)
   }, [item.imageUrl])
 
-  const shouldPlayVideo = Boolean(item.liveVideoUrl) && (autoPlayLive || hovered)
+  const shouldPlayVideo =
+    Boolean(item.liveVideoUrl) && ((!deferLiveOnMobile && autoPlayLive) || hovered)
   const isGallery = theme === 'gallery'
 
   useEffect(() => {
@@ -201,7 +204,7 @@ export function HoloCard({
             muted
             loop
             playsInline
-            preload={autoPlayLive ? 'auto' : 'metadata'}
+            preload={autoPlayLive && !deferLiveOnMobile ? 'auto' : 'metadata'}
             onCanPlay={() => setVideoReady(true)}
             className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
               shouldPlayVideo && videoReady ? 'opacity-100' : 'opacity-0'

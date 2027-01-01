@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import type { SeedDeck, TrayViewMode, VaultItem, VaultTheme } from '../types/vault'
+import { isMobileLiteMode } from '../utils/mobilePerf'
 import { vaultAudio } from '../utils/vaultAudio'
 import {
   CelestialAstrolabeSvg,
@@ -55,6 +56,7 @@ export function CrateTray({
   onMoveItemToDeck,
 }: CrateTrayProps) {
   const isGallery = theme === 'gallery'
+  const [liteMode] = useState(() => isMobileLiteMode())
   const items = deck.items
   const otherDecks = allDecks.filter((d) => d.id !== deck.id)
   const safeIndex = items.length > 0 ? Math.max(0, Math.min(items.length - 1, activeIndex)) : 0
@@ -106,7 +108,7 @@ export function CrateTray({
   // Silently preload adjacent full-res artworks so Tarot/Crate switching paints in 0ms with zero flash
   useEffect(() => {
     if (items.length <= 1) return
-    const offsets = [-2, -1, 1, 2]
+    const offsets = liteMode ? [-1, 1] : [-2, -1, 1, 2]
     for (const off of offsets) {
       const idx = safeIndex + off
       if (idx >= 0 && idx < items.length) {
@@ -114,7 +116,7 @@ export function CrateTray({
         img.src = items[idx].imageUrl
       }
     }
-  }, [items, safeIndex])
+  }, [items, safeIndex, liteMode])
 
   // Keyboard left/right navigation inside Crate & Tarot Astrolabe views
   useEffect(() => {
@@ -226,12 +228,12 @@ export function CrateTray({
       )}
 
       {/* Deck Control Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
+      <div className="relative z-20 mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6 sm:gap-4">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBackToShelf}
-            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] transition backdrop-blur-md ${pillSurface} ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] transition backdrop-blur-md sm:px-3.5 ${pillSurface} ${
               isGallery ? 'hover:bg-white' : 'hover:border-[#D4AF72]/45 hover:bg-[#221B15]'
             }`}
           >
@@ -242,8 +244,8 @@ export function CrateTray({
             <span>放回收纳架</span>
           </button>
 
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 whitespace-nowrap">
               <span
                 className="font-mono-tech text-[10px] font-medium tracking-[0.18em] uppercase"
                 style={{ color: deck.accent }}
@@ -254,21 +256,21 @@ export function CrateTray({
                 {items.length} 张藏品
               </span>
             </div>
-            <h2 className={`font-editorial text-[22px] font-medium tracking-[0.08em] ${ink}`}>
+            <h2 className={`font-editorial truncate text-[20px] font-medium tracking-[0.08em] sm:text-[22px] ${ink}`}>
               {deck.titleZh}
             </h2>
           </div>
         </div>
 
         {/* Right Controls: View Switcher + Add Local Photo/Video */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <div
-            className={`flex rounded-full border p-0.5 backdrop-blur-md ${pillSurface}`}
+            className={`flex shrink-0 items-center rounded-full border p-0.5 backdrop-blur-md ${pillSurface}`}
           >
             <button
               type="button"
               onClick={() => onChangeViewMode('crate')}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition ${
+              className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] transition sm:gap-1.5 sm:px-3 ${
                 viewMode === 'crate'
                   ? isGallery
                     ? 'bg-[#1C1916] text-[#F8F5EE]'
@@ -286,7 +288,7 @@ export function CrateTray({
             <button
               type="button"
               onClick={() => onChangeViewMode('tarot')}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition ${
+              className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] transition sm:gap-1.5 sm:px-3 ${
                 viewMode === 'tarot'
                   ? isGallery
                     ? 'bg-[#1C1916] text-[#F8F5EE]'
@@ -303,7 +305,7 @@ export function CrateTray({
             <button
               type="button"
               onClick={() => onChangeViewMode('wall')}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition ${
+              className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] transition sm:gap-1.5 sm:px-3 ${
                 viewMode === 'wall'
                   ? isGallery
                     ? 'bg-[#1C1916] text-[#F8F5EE]'
@@ -338,7 +340,7 @@ export function CrateTray({
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition backdrop-blur-md ${
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-medium transition backdrop-blur-md sm:px-3.5 ${
                   isGallery
                     ? 'border-[#1C1916]/16 bg-white/82 text-[#1C1916] hover:bg-white'
                     : 'border-[#D4AF72]/35 bg-[#201912]/88 text-[#EAD09F] hover:border-[#D4AF72]/70 hover:bg-[#2A2017]'
@@ -467,6 +469,7 @@ export function CrateTray({
                       enableTilt={isCenter}
                       enableGyro={isCenter}
                       autoPlayLive={isCenter}
+                      deferLiveOnMobile={liteMode}
                       useFullRes={isCenter}
                       showCaption={false}
                       className="h-full w-full"
@@ -769,7 +772,7 @@ export function CrateTray({
           ref={crateStageRef}
           onPointerDown={handleStagePointerDown}
           onPointerUp={handleStagePointerUp}
-          className="relative flex flex-1 flex-col items-center justify-between overflow-visible pt-4 pb-4"
+          className="relative flex flex-1 flex-col items-center justify-between overflow-x-clip overflow-y-visible pt-4 pb-4"
         >
           {/* 60fps Prismatic Aurora Ribbons, Rising Stardust & 56-Spark Summoning Burst */}
           {activeItem && (
@@ -779,6 +782,7 @@ export function CrateTray({
               palette={activeItem.palette}
               summonKey={`${activeItem.id}-${activeArrayMeta.id}`}
               theme={theme}
+              liteMode={liteMode}
             />
           )}
 
@@ -825,7 +829,7 @@ export function CrateTray({
                       : `radial-gradient(ellipse 58% 54% at 50% 48%, ${activeItem.ambientHex}88 0%, ${activeItem.palette[1] ?? '#7C62F5'}44 36%, ${activeItem.palette[2] ?? '#FFC670'}26 58%, transparent 78%)`,
                   }}
                 />
-                {!isGallery && (
+                {!isGallery && !liteMode && (
                   <div
                     className="astrolabe-spin-slow pointer-events-none absolute top-1/2 left-1/2 h-[620px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-38 blur-2xl"
                     style={{
@@ -852,6 +856,7 @@ export function CrateTray({
                       theme={theme}
                       size={520}
                       vibrant
+                      liteMode={liteMode}
                     />
                   </div>
                 </div>
@@ -876,6 +881,7 @@ export function CrateTray({
                     theme={theme}
                     size={640}
                     vibrant
+                    liteMode={liteMode}
                   />
                 </div>
               </>
@@ -902,6 +908,7 @@ export function CrateTray({
                     enableTilt
                     enableGyro
                     autoPlayLive
+                    deferLiveOnMobile={liteMode}
                     useFullRes
                     showCaption={false}
                     ornateFrame

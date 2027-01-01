@@ -5,4 +5,18 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
+            return 'react-vendor'
+          }
+          if (id.includes('/src/data/seedCatalog') || id.includes('\\src\\data\\seedCatalog')) {
+            return 'seed-catalog'
+          }
+        },
+      },
+    },
+  },
 })

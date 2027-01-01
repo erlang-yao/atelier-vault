@@ -7,6 +7,7 @@ interface TarotMagicCanvasProps {
   palette?: string[]
   summonKey: string
   theme: VaultTheme
+  liteMode?: boolean
 }
 
 interface BurstSpark {
@@ -45,6 +46,7 @@ export function TarotMagicCanvas({
   palette,
   summonKey,
   theme,
+  liteMode = false,
 }: TarotMagicCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const burstsRef = useRef<BurstSpark[]>([])
@@ -79,9 +81,10 @@ export function TarotMagicCanvas({
         ? [ambientHex, ...palette, '#FFF9DE', '#7DF4FF', '#FF98D4']
         : [ambientHex, accentHex, '#7DF3FF', '#D68CFF', '#FFF4C8', '#FF94C8']
 
+    const sparkCount = liteMode ? 32 : 84
     const nextSparks: BurstSpark[] = []
-    for (let i = 0; i < 84; i++) {
-      const ang = (i / 84) * Math.PI * 2 + (Math.random() - 0.5) * 0.2
+    for (let i = 0; i < sparkCount; i++) {
+      const ang = (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.2
       const spd = 2.6 + Math.random() * 8.6
       nextSparks.push({
         x: cx + Math.cos(ang) * (16 + Math.random() * 34),
@@ -89,16 +92,16 @@ export function TarotMagicCanvas({
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 0.8,
         life: 0,
-        maxLife: 38 + Math.random() * 44,
-        size: 2.4 + Math.random() * 5.8,
+        maxLife: 34 + Math.random() * 36,
+        size: 2.2 + Math.random() * 4.8,
         color: burstColors[i % burstColors.length],
         isDiamond: i % 2 === 0,
       })
     }
-    burstsRef.current = [...burstsRef.current.slice(-60), ...nextSparks]
+    burstsRef.current = [...burstsRef.current.slice(liteMode ? -20 : -60), ...nextSparks]
     pillarAlphaRef.current = 1.25
     flarePulseRef.current = 1
-  }, [summonKey, accentHex, ambientHex, palette])
+  }, [summonKey, accentHex, ambientHex, palette, liteMode])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -109,33 +112,36 @@ export function TarotMagicCanvas({
 
     let cw = 900
     let ch = 600
-    let dpr = Math.min(2, window.devicePixelRatio || 1)
+    let dpr = liteMode ? 1 : Math.min(2, window.devicePixelRatio || 1)
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
       cw = Math.max(320, rect.width)
       ch = Math.max(320, rect.height)
-      dpr = Math.min(2, window.devicePixelRatio || 1)
+      dpr = liteMode ? 1 : Math.min(2, window.devicePixelRatio || 1)
       canvas.width = Math.round(cw * dpr)
       canvas.height = Math.round(ch * dpr)
     }
     resize()
     window.addEventListener('resize', resize)
 
-    // 105 luminous floating bokeh orbs, stardust sparks & twinkling 4-point diamonds
-    const motes: AmbientMote[] = Array.from({ length: 105 }, (_, i) => ({
+    // Fewer motes on mobile lite mode for rock-solid frame pacing
+    const moteCount = liteMode ? 40 : 105
+    const motes: AmbientMote[] = Array.from({ length: moteCount }, (_, i) => ({
       x: Math.random() * cw,
       y: Math.random() * ch,
       vy: -(0.22 + Math.random() * 0.85),
       vx: (Math.random() - 0.5) * 0.45,
       size: i % 7 === 0 ? 10 + Math.random() * 18 : 1.4 + Math.random() * 3.6,
-      phase: (i / 105) * Math.PI * 2,
+      phase: (i / moteCount) * Math.PI * 2,
       colorIdx: i % 5,
       kind: i % 7 === 0 ? 'bokeh' : i % 3 === 0 ? 'diamond' : 'spark',
     }))
 
     let rafId = 0
+    let lastDraw = 0
     const startTime = performance.now()
+    const frameInterval = liteMode ? 33 : 0
 
     const drawDiamond = (x: number, y: number, r: number) => {
       ctx.beginPath()
@@ -148,6 +154,11 @@ export function TarotMagicCanvas({
     }
 
     const frame = (now: number) => {
+      if (frameInterval > 0 && now - lastDraw < frameInterval) {
+        rafId = window.requestAnimationFrame(frame)
+        return
+      }
+      lastDraw = now
       const t = (now - startTime) * 0.001
       const { accent, ambient, swatches } = colorsRef.current
       const activePalette = [
@@ -166,7 +177,7 @@ export function TarotMagicCanvas({
       const cy = ch * 0.43
 
       // 1. Rotating Volumetric God-Ray Beams Sweeping Behind the Magic Array
-      const rayCount = 14
+      const rayCount = liteMode ? 8 : 14
       const rayRadius = Math.max(cw, ch) * 0.62
       for (let i = 0; i < rayCount; i++) {
         const ang = (i / rayCount) * Math.PI * 2 + t * (i % 2 === 0 ? 0.12 : -0.09)
@@ -215,8 +226,10 @@ export function TarotMagicCanvas({
       ctx.globalAlpha = flarePulseRef.current * (isGallery ? 0.1 : 0.24)
       ctx.fillRect(cx - flareW * 0.42, cy - 16, flareW * 0.84, 32)
 
-      // 3. Four Counter-Swirling Neon Plasma Ribbons Orbiting the Hero Card
-      for (let ribbon = 0; ribbon < 4; ribbon++) {
+      // 3. Counter-Swirling Neon Plasma Ribbons Orbiting the Hero Card
+      const ribbonCount = liteMode ? 2 : 4
+      const segs = liteMode ? 18 : 36
+      for (let ribbon = 0; ribbon < ribbonCount; ribbon++) {
         const dir = ribbon % 2 === 0 ? 1 : -1
         const rx = [258, 308, 224, 344][ribbon]
         const ry = [122, 162, 102, 192][ribbon]
@@ -225,7 +238,6 @@ export function TarotMagicCanvas({
         const headAngle = t * speed * dir + ribbon * 1.65
         const ribbonColor = activePalette[ribbon % activePalette.length]
 
-        const segs = 36
         for (let s = 1; s <= segs; s++) {
           const frac = s / segs
           const a0 = headAngle - (1 - (s - 1) / segs) * 2.6 * dir
@@ -346,7 +358,7 @@ export function TarotMagicCanvas({
       window.removeEventListener('resize', resize)
       window.cancelAnimationFrame(rafId)
     }
-  }, [theme])
+  }, [theme, liteMode])
 
   return (
     <canvas

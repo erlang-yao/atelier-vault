@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { VaultItem, VaultTheme } from '../types/vault'
+import { isMobileLiteMode } from '../utils/mobilePerf'
 import { CelestialAstrolabeSvg } from './CelestialAstrolabeSvg'
 
 interface BlindBoxOverlayProps {
@@ -20,6 +21,7 @@ export function BlindBoxOverlay({
   theme,
   onComplete,
 }: BlindBoxOverlayProps) {
+  const [liteMode] = useState(() => isMobileLiteMode())
   const [stage, setStage] = useState<'fan' | 'swirl' | 'reveal'>('fan')
   const isGallery = theme === 'gallery'
 
@@ -67,6 +69,7 @@ export function BlindBoxOverlay({
             theme={theme}
             size={620}
             vibrant
+            liteMode={liteMode}
           />
         </div>
         {cards.map((card, i) => {
