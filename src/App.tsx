@@ -4,6 +4,7 @@ import { CollectorLightbox } from './components/CollectorLightbox'
 import { CrateTray } from './components/CrateTray'
 import { CreateDeckModal } from './components/CreateDeckModal'
 import { CuratorModal } from './components/CuratorModal'
+import { ExhibitionOverlay } from './components/ExhibitionOverlay'
 import { Icon } from './components/Icons'
 import { VaultShelf, type ShelfFilter } from './components/VaultShelf'
 import { SEED_DECKS } from './data/seedCatalog'
@@ -39,6 +40,7 @@ import {
   persistCuratorUnlocked,
 } from './utils/curatorAuth'
 import { vaultAudio } from './utils/vaultAudio'
+import { getSeasonalAtmosphere, pickDailyArtwork } from './utils/vaultExtras'
 
 const THEME_STORAGE_KEY = 'atelier_vault_theme_v1'
 
@@ -72,7 +74,12 @@ export default function App() {
     itemIndex: number
   } | null>(null)
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('all')
+  const [selectedColorHex, setSelectedColorHex] = useState<string | null>(null)
   const [shelfAmbientHex, setShelfAmbientHex] = useState<string | null>(null)
+  const [exhibitionRun, setExhibitionRun] = useState<{
+    entries: Array<{ item: VaultItem; deck: SeedDeck; itemIndex: number }>
+    initialIndex: number
+  } | null>(null)
 
   const [openDeckId, setOpenDeckId] = useState<string | null>(null)
   const [trayViewMode, setTrayViewMode] = useState<TrayViewMode>('crate')
@@ -217,10 +224,50 @@ export default function App() {
     [allDecks],
   )
 
+  const season = useMemo(() => getSeasonalAtmosphere(), [])
+  const dailyPick = useMemo(() => pickDailyArtwork(allDecks), [allDecks])
+
   const openDeck = useMemo(
     () => (openDeckId ? allDecks.find((d) => d.id === openDeckId) ?? null : null),
     [allDecks, openDeckId],
   )
+
+  const handleStartExhibition = useCallback(
+    (scopeDeck?: SeedDeck | null, startItemId?: string) => {
+      const targetDecks = scopeDeck ? [scopeDeck] : allDecks
+      const entries: Array<{ item: VaultItem; deck: SeedDeck; itemIndex: number }> = []
+      for (const d of targetDecks) {
+        d.items.forEach((item, itemIndex) => entries.push({ item, deck: d, itemIndex }))
+      }
+      if (entries.length === 0) return
+      const initialIndex = startItemId
+        ? Math.max(
+            0,
+            entries.findIndex((e) => e.item.id === startItemId),
+          )
+        : 0
+      setLightboxIndex(null)
+      setExhibitionRun({ entries, initialIndex })
+    },
+    [allDecks],
+  )
+
+  const handleOpenDirectCard = useCallback((deckId: string, itemIndex: number) => {
+    setOpenDeckId(deckId)
+    setTrayViewMode('crate')
+    setActiveCardIndex(itemIndex)
+    setLightboxIndex(itemIndex)
+    setShelfAmbientHex(null)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
+
+  const handleFindSimilarColor = useCallback((hex: string) => {
+    setLightboxIndex(null)
+    setOpenDeckId(null)
+    setShelfFilter('all')
+    setSelectedColorHex(hex)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
 
   const handleUploadFiles = useCallback(
     async (deckId: string, files: File[]) => {
@@ -228,7 +275,11 @@ export default function App() {
       for (const file of files) {
         try {
           const id = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-          const cleanName = file.name.replace(/\.[^.]+$/, '')
+          const rawName = file.name.replace(/\.[^.]+$/, '')
+          const isRandomHash = /^[0-9a-f_-]{20,}$/i.test(rawName) || /^mmexport\d+$/i.test(rawName)
+          const cleanName = isRandomHash
+            ? `新藏品 ${String(added + 1).padStart(2, '0')}`
+            : rawName
           const isVideo = file.type.startsWith('video/')
 
           let imageBlob: Blob = file
@@ -475,44 +526,48 @@ export default function App() {
   return (
     <div
       className={`relative flex min-h-screen flex-col transition-colors duration-500 ${
-        isGallery ? 'bg-[#F3EFE6] text-[#1C1916]' : 'bg-[#0E0C0A] text-[#F3ECE1]'
+        isGallery ? 'gallery-white-wall text-[#141312]' : 'bg-[#0E0C0A] text-[#F3ECE1]'
       }`}
     >
-      {/* Subtle Architectural Overhead Museum Spotlight (dynamically tinted on shelf card hover!) */}
+      {/* Seasonal Color-Temperature Overhead Atmosphere (dynamically tinted on card hover!) */}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 -z-20 h-[460px] transition-all duration-700"
+        className="pointer-events-none fixed inset-x-0 top-0 -z-20 h-[480px] transition-all duration-700"
         style={{
-          background: shelfAmbientHex && !openDeck
-            ? isGallery
-              ? `radial-gradient(ellipse 68% 58% at 50% 0%, ${shelfAmbientHex}28 0%, transparent 100%)`
-              : `radial-gradient(ellipse 68% 58% at 50% 0%, ${shelfAmbientHex}32 0%, transparent 100%)`
-            : isGallery
-              ? 'radial-gradient(ellipse 68% 55% at 50% 0%, rgba(255,255,255,0.92) 0%, transparent 100%)'
-              : 'radial-gradient(ellipse 68% 55% at 50% 0%, rgba(212,175,114,0.11) 0%, transparent 100%)',
+          background:
+            shelfAmbientHex && !openDeck
+              ? isGallery
+                ? `radial-gradient(ellipse 68% 56% at 50% 0%, ${shelfAmbientHex}22 0%, transparent 100%)`
+                : `radial-gradient(ellipse 68% 56% at 50% 0%, ${shelfAmbientHex}34 0%, transparent 100%)`
+              : isGallery
+                ? season.gallerySpotlight
+                : season.nocturneSpotlight,
         }}
       />
 
       {/* Top Museum Navigation Header */}
       <header
-        className={`sticky top-0 z-30 w-full backdrop-blur-md transition-colors duration-500 ${
-          isGallery ? 'bg-[#F3EFE6]/82' : 'bg-[#0E0C0A]/76'
+        className={`sticky top-0 z-30 w-full border-b backdrop-blur-md transition-colors duration-500 ${
+          isGallery
+            ? 'border-[#141312]/8 bg-[#F6F5F0]/86'
+            : 'border-white/5 bg-[#0E0C0A]/78'
         }`}
       >
-        <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between px-6 py-4 sm:px-10">
+        <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between px-6 py-3.5 sm:px-10">
         <button
           type="button"
           onClick={() => {
             setOpenDeckId(null)
             setLightboxIndex(null)
+            setSelectedColorHex(null)
           }}
           className="group flex items-baseline gap-3 text-left focus:outline-none"
         >
-          <span className="font-editorial text-[21px] font-medium tracking-[0.14em]">
+          <span className="font-editorial text-[21px] font-medium tracking-[0.12em]">
             光影藏阁
           </span>
           <span
-            className={`font-mono-tech hidden text-[10px] tracking-[0.22em] uppercase sm:inline ${
-              isGallery ? 'text-[#1C1916]/52' : 'text-[#E7DAC6]/52'
+            className={`font-mono-tech hidden text-[10px] tracking-[0.2em] uppercase sm:inline ${
+              isGallery ? 'text-[#141312]/50' : 'text-[#E7DAC6]/52'
             }`}
           >
             ATELIER VAULT
@@ -521,12 +576,31 @@ export default function App() {
 
         <div className="flex items-center gap-2">
           <span
-            className={`font-mono-tech hidden text-[11px] tracking-[0.08em] lg:inline ${
-              isGallery ? 'text-[#1C1916]/55' : 'text-[#E7DAC6]/55'
+            className={`font-mono-tech hidden text-[11.5px] tracking-[0.06em] xl:inline ${
+              isGallery ? 'text-[#141312]/58' : 'text-[#E7DAC6]/58'
             }`}
           >
-            {allDecks.length} 盒 · {totalItemsCount} 藏品
+            {allDecks.length} 盒 · {totalItemsCount} 张
           </span>
+
+          {/* Fullscreen Exhibition / Photo Frame Mode */}
+          <button
+            type="button"
+            onClick={() => handleStartExhibition(openDeck, openDeck?.items[activeCardIndex]?.id)}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
+              isGallery
+                ? 'border-[#141312]/16 bg-white/90 text-[#141312] hover:bg-white'
+                : 'border-[#E6C792]/18 bg-[#18130F]/80 text-[#F3ECE1] hover:border-[#D4AF72]/45'
+            }`}
+            title="全屏缓慢推近展览模式（适合投屏或桌面相框）"
+          >
+            <Icon size={13}>
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </Icon>
+            <span className="hidden md:inline">展览模式</span>
+          </button>
 
           {/* Full-Vault Blind-Box Random Draw */}
           <button
@@ -534,12 +608,12 @@ export default function App() {
             onClick={handleTriggerBlindBox}
             className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
               isGallery
-                ? 'border-[#8B6A3C]/28 bg-white/80 text-[#8B6A3C] hover:bg-white'
+                ? 'border-[#7A592C]/30 bg-white/90 text-[#7A592C] hover:bg-white'
                 : 'border-[#D4AF72]/32 bg-[#201912]/85 text-[#EBD09F] hover:border-[#D4AF72]/65'
             }`}
-            title="全馆洗牌随机抽出一张灵感藏品"
+            title="全馆洗牌随机抽出一张藏品"
           >
-            <Icon size={14}>
+            <Icon size={13}>
               <polyline points="16 3 21 3 21 8" />
               <line x1="4" y1="20" x2="21" y2="3" />
               <polyline points="21 16 21 21 16 21" />
@@ -553,9 +627,9 @@ export default function App() {
           <button
             type="button"
             onClick={handleToggleSound}
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[12px] backdrop-blur-md transition ${
               isGallery
-                ? 'border-[#1C1916]/14 bg-white/75 text-[#1C1916] hover:bg-white'
+                ? 'border-[#141312]/16 bg-white/90 text-[#141312] hover:bg-white'
                 : 'border-[#E6C792]/18 bg-[#18130F]/80 text-[#F3ECE1] hover:border-[#D4AF72]/45'
             }`}
             title={soundEnabled ? '点击静音翻牌音效' : '点击开启拟真物理翻牌音效'}
@@ -571,19 +645,19 @@ export default function App() {
                 </>
               )}
             </Icon>
-            <span className="hidden sm:inline">{soundEnabled ? '音效' : '静音'}</span>
+            <span className="hidden lg:inline">{soundEnabled ? '音效' : '静音'}</span>
           </button>
 
-          {/* Dual Theme Switcher (Nocturne Walnut <-> Gallery Acrylic) */}
+          {/* Dual Theme Switcher (Nocturne Walnut <-> White-Wall Gallery) */}
           <button
             type="button"
             onClick={handleToggleTheme}
-            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] backdrop-blur-md transition ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
               isGallery
-                ? 'border-[#1C1916]/14 bg-white/75 text-[#1C1916] hover:bg-white'
+                ? 'border-[#141312]/16 bg-white/90 text-[#141312] hover:bg-white'
                 : 'border-[#E6C792]/18 bg-[#18130F]/80 text-[#F3ECE1] hover:border-[#D4AF72]/45'
             }`}
-            title="切换暗夜胡桃木藏馆 / 明亮暖白亚克力画廊"
+            title="切换暗夜胡桃木藏馆 / 美术馆白墙画廊"
           >
             <Icon size={14}>
               {isGallery ? (
@@ -602,7 +676,7 @@ export default function App() {
                 </>
               )}
             </Icon>
-            <span>{isGallery ? '暗夜藏馆' : '明亮画廊'}</span>
+            <span className="hidden sm:inline">{isGallery ? '暗夜藏馆' : '白墙画廊'}</span>
           </button>
 
           {/* Curator Mode Lock / Control Pill */}
@@ -693,9 +767,13 @@ export default function App() {
             theme={theme}
             isCurator={isCurator}
             filter={shelfFilter}
+            selectedColorHex={selectedColorHex}
+            dailyPick={dailyPick}
+            season={season}
             favoriteIds={favoriteIds}
             coverPins={coverPins}
             onChangeFilter={setShelfFilter}
+            onSelectColorHex={setSelectedColorHex}
             onHoverAmbient={setShelfAmbientHex}
             onOpenDeck={(deckId, initialCardIndex = 0) => {
               setOpenDeckId(deckId)
@@ -704,13 +782,15 @@ export default function App() {
               setShelfAmbientHex(null)
               window.scrollTo({ top: 0, behavior: 'instant' })
             }}
+            onOpenDirectCard={handleOpenDirectCard}
+            onTriggerBlindBox={handleTriggerBlindBox}
             onOpenCreateDeck={() => setCreateModalOpen(true)}
             onDeleteCustomDeck={(deckId) => void handleDeleteCustomDeck(deckId)}
           />
         )}
       </main>
 
-      {/* Lightbox Modal (3D Tilt + Live Photo + 180-deg Card-Back Flip) */}
+      {/* Lightbox Modal (3D Tilt + Live Photo + 180-deg Card-Back Flip + Recipe + Wallpaper Crop) */}
       {openDeck && lightboxIndex !== null && openDeck.items[lightboxIndex] && (
         <CollectorLightbox
           deck={openDeck}
@@ -724,6 +804,11 @@ export default function App() {
           onToggleFavorite={handleToggleFavorite}
           onToggleCoverPin={handleToggleCoverPin}
           onBlindBoxRedraw={handleTriggerBlindBox}
+          onFindSimilarColor={handleFindSimilarColor}
+          onStartExhibition={() =>
+            handleStartExhibition(openDeck, openDeck.items[lightboxIndex]?.id)
+          }
+          onNotify={showToast}
           getNote={getNote}
           onSaveNote={handleSaveNote}
           onSaveTitle={handleSaveTitle}
@@ -733,6 +818,19 @@ export default function App() {
             setActiveCardIndex(next)
           }}
           onClose={() => setLightboxIndex(null)}
+        />
+      )}
+
+      {/* Fullscreen Cinema Exhibition Mode */}
+      {exhibitionRun && (
+        <ExhibitionOverlay
+          entries={exhibitionRun.entries}
+          initialIndex={exhibitionRun.initialIndex}
+          onClose={() => setExhibitionRun(null)}
+          onOpenInLightbox={(deckId, itemIndex) => {
+            setExhibitionRun(null)
+            handleOpenDirectCard(deckId, itemIndex)
+          }}
         />
       )}
 
@@ -778,12 +876,12 @@ export default function App() {
         />
       )}
 
-      {/* Ephemeral Toast Notification */}
+      {/* Ephemeral Toast Notification (Top Floating Pill — never overlaps bottom dock) */}
       {toast && (
         <div
-          className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-[12px] shadow-xl backdrop-blur-xl ${
+          className={`fixed top-18 left-1/2 z-[80] -translate-x-1/2 whitespace-nowrap rounded-full border px-4 py-2 text-[12px] shadow-xl backdrop-blur-xl ${
             isGallery
-              ? 'border-[#1C1916]/14 bg-[#1C1916] text-[#F8F5EE]'
+              ? 'border-[#141312]/14 bg-[#141312] text-[#F8F5EE]'
               : 'border-[#E6C792]/25 bg-[#201912]/95 text-[#F3ECE1]'
           }`}
         >

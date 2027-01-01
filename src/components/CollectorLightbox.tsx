@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { SeedDeck, VaultItem, VaultTheme } from '../types/vault'
 import { vaultAudio } from '../utils/vaultAudio'
+import {
+  exportCroppedWallpaper,
+  formatComfyRecipe,
+  WALLPAPER_PRESETS,
+  type WallpaperPreset,
+} from '../utils/vaultExtras'
 import { HoloCard } from './HoloCard'
 import { Icon } from './Icons'
 
@@ -16,6 +22,9 @@ interface CollectorLightboxProps {
   onToggleFavorite: (itemId: string) => void
   onToggleCoverPin: (deckId: string, itemId: string) => void
   onBlindBoxRedraw: () => void
+  onFindSimilarColor: (hex: string) => void
+  onStartExhibition: () => void
+  onNotify?: (msg: string) => void
   getNote: (item: VaultItem) => string
   onSaveNote: (itemId: string, note: string) => void
   onSaveTitle: (itemId: string, title: string) => void
@@ -28,7 +37,8 @@ interface CollectorLightboxProps {
  * Full-Viewport Collector's Lightbox featuring:
  * - Dynamic artwork-extracted dominant color backdrop
  * - 3D Magnetic Tilt + Holographic Foil Sheen + Live Photo playback
- * - 180-deg Physical 3D Card Flip revealing embossed Collector's Back (5-color palette, metadata, editable prompt/story)
+ * - 180-deg Physical Paper-Flex Card Flip + Sheen Sweep revealing Collector's Back
+ * - One-click ComfyUI Recipe Copy Pack, 5-Color Swatch -> Color Similarity Search, and Wallpaper Crop Export
  */
 export function CollectorLightbox({
   deck,
@@ -42,6 +52,9 @@ export function CollectorLightbox({
   onToggleFavorite,
   onToggleCoverPin,
   onBlindBoxRedraw,
+  onFindSimilarColor,
+  onStartExhibition,
+  onNotify,
   getNote,
   onSaveNote,
   onSaveTitle,
@@ -51,18 +64,29 @@ export function CollectorLightbox({
 }: CollectorLightboxProps) {
   const item = items[index]
   const [flipped, setFlipped] = useState(false)
+  const [flipPulsing, setFlipPulsing] = useState(false)
+  const [sheenKey, setSheenKey] = useState(0)
   const [copiedHex, setCopiedHex] = useState<string | null>(null)
+  const [selectedSwatchHex, setSelectedSwatchHex] = useState<string | null>(null)
+  const [copiedRecipe, setCopiedRecipe] = useState(false)
   const [livePaused, setLivePaused] = useState(false)
   const [autoPlay, setAutoPlay] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false)
+  const [exportingPreset, setExportingPreset] = useState<string | null>(null)
   const [draftTitle, setDraftTitle] = useState(item?.title ?? '')
   const [draftNote, setDraftNote] = useState(item ? getNote(item) : '')
 
   useEffect(() => {
     if (!item) return
     setFlipped(false)
+    setFlipPulsing(false)
+    setSheenKey(0)
     setLivePaused(false)
     setConfirmDelete(false)
+    setDownloadMenuOpen(false)
+    setSelectedSwatchHex(null)
+    setCopiedRecipe(false)
     setDraftTitle(item.title)
     setDraftNote(getNote(item))
   }, [item?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -73,7 +97,7 @@ export function CollectorLightbox({
     return () => window.clearTimeout(t)
   }, [confirmDelete])
 
-  // Optional Museum Slideshow Auto-Play (glides smoothly every 4.2s while on front face)
+  // Optional Slideshow Auto-Play (glides smoothly every 4.2s while on front face)
   useEffect(() => {
     if (!autoPlay || flipped || items.length <= 1) return
     const t = window.setInterval(() => {
@@ -82,20 +106,30 @@ export function CollectorLightbox({
     return () => window.clearInterval(t)
   }, [autoPlay, flipped, index, items.length, onChangeIndex])
 
+  const triggerFlip = () => {
+    vaultAudio.playCardFlip180()
+    setFlipped((prev) => !prev)
+    setFlipPulsing(true)
+    setSheenKey((k) => k + 1)
+  }
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const typing =
         e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
       if (e.key === 'Escape') {
         e.preventDefault()
+        if (downloadMenuOpen) {
+          setDownloadMenuOpen(false)
+          return
+        }
         onClose()
         return
       }
       if (typing) return
       if (e.key === ' ' || e.key.toLowerCase() === 'f') {
         e.preventDefault()
-        vaultAudio.playCardFlip180()
-        setFlipped((v) => !v)
+        triggerFlip()
       } else if (e.key === 'ArrowRight' && index < items.length - 1) {
         e.preventDefault()
         vaultAudio.playCrateFlip()
@@ -108,7 +142,7 @@ export function CollectorLightbox({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [index, items.length, onChangeIndex, onClose])
+  }, [index, items.length, onChangeIndex, onClose, downloadMenuOpen])
 
   if (!item) return null
 
@@ -116,19 +150,61 @@ export function CollectorLightbox({
   const isLand = item.width > item.height * 1.15
   const serialText = `NO. ${String(index + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`
 
-  const handleCopyHex = (hex: string) => {
-    navigator.clipboard?.writeText(hex).catch(() => {})
-    setCopiedHex(hex)
-    window.setTimeout(() => {
-      setCopiedHex((curr) => (curr === hex ? null : curr))
-    }, 1500)
+  const copyTextSafe = (text: string) => {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {
+        try {
+          const ta = document.createElement('textarea')
+          ta.value = text
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          document.execCommand('copy')
+          document.body.removeChild(ta)
+        } catch {
+          // ignore
+        }
+      })
+    } else {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = text
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand('copy')
+        document.body.removeChild(ta)
+      } catch {
+        // ignore
+      }
+    }
   }
 
-  const handleDownload = () => {
+  const handleCopyHex = (hex: string) => {
+    copyTextSafe(hex)
+    setCopiedHex(hex)
+    setSelectedSwatchHex(hex)
+    window.setTimeout(() => {
+      setCopiedHex((curr) => (curr === hex ? null : curr))
+    }, 1800)
+  }
+
+  const handleCopyRecipe = () => {
+    const text = formatComfyRecipe(item, deck.titleZh, draftNote)
+    copyTextSafe(text)
+    setCopiedRecipe(true)
+    onNotify?.('已复制 ComfyUI 复刻配方，可直接粘贴使用')
+    window.setTimeout(() => setCopiedRecipe(false), 2400)
+  }
+
+  const handleDownloadOriginal = () => {
     const a = document.createElement('a')
     a.href = item.imageUrl
     a.download = `${item.title}.webp`
     a.click()
+    setDownloadMenuOpen(false)
   }
 
   const handleDownloadVideo = () => {
@@ -137,6 +213,18 @@ export function CollectorLightbox({
     a.href = item.liveVideoUrl
     a.download = `${item.title}_live.mp4`
     a.click()
+    setDownloadMenuOpen(false)
+  }
+
+  const handleDownloadWallpaper = async (preset: WallpaperPreset) => {
+    if (exportingPreset) return
+    setExportingPreset(preset.id)
+    try {
+      await exportCroppedWallpaper(item, preset)
+      setDownloadMenuOpen(false)
+    } finally {
+      setExportingPreset(null)
+    }
   }
 
   const handleDeleteClick = () => {
@@ -153,45 +241,73 @@ export function CollectorLightbox({
       className="fixed inset-0 z-50 flex flex-col items-center justify-between p-4 sm:p-7"
       style={{
         background: isGallery
-          ? `radial-gradient(circle at 50% 45%, ${item.ambientHex}2e 0%, rgba(243,239,230,0.96) 62%)`
-          : `radial-gradient(circle at 50% 45%, ${item.ambientHex}42 0%, rgba(10,8,7,0.95) 62%)`,
+          ? `radial-gradient(circle at 50% 44%, ${item.ambientHex}22 0%, rgba(246,245,240,0.96) 64%)`
+          : `radial-gradient(circle at 50% 44%, ${item.ambientHex}40 0%, rgba(10,8,7,0.95) 64%)`,
         backdropFilter: 'blur(20px)',
       }}
-      onClick={onClose}
+      onClick={() => {
+        if (downloadMenuOpen) {
+          setDownloadMenuOpen(false)
+          return
+        }
+        onClose()
+      }}
     >
       {/* Top Bar */}
       <div
         className={`flex w-full max-w-[1160px] items-center justify-between ${
-          isGallery ? 'text-[#1C1916]' : 'text-[#F3ECE1]'
+          isGallery ? 'text-[#141312]' : 'text-[#F3ECE1]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3">
           <span
-            className="font-mono-tech text-[11px] font-medium tracking-[0.18em]"
+            className="font-mono-tech text-[11px] font-semibold tracking-[0.16em]"
             style={{ color: deck.accent }}
           >
             {serialText}
           </span>
           <span className="opacity-30">·</span>
-          <span className="font-editorial text-[16px] tracking-[0.06em]">{deck.titleZh}</span>
+          <span className="font-editorial text-[16px] font-medium tracking-[0.05em]">
+            {deck.titleZh}
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
-            isGallery
-              ? 'border-[#1C1916]/14 bg-white/75 hover:bg-white'
-              : 'border-white/14 bg-white/8 hover:bg-white/14'
-          }`}
-        >
-          <Icon size={14}>
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </Icon>
-          <span>关闭 (Esc)</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onStartExhibition}
+            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
+              isGallery
+                ? 'border-[#141312]/16 bg-white/90 hover:bg-white'
+                : 'border-white/14 bg-white/8 hover:bg-white/14'
+            }`}
+            title="全屏缓慢推近轮播，适合投屏或桌面相框"
+          >
+            <Icon size={13}>
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </Icon>
+            <span>展览模式</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
+              isGallery
+                ? 'border-[#141312]/16 bg-white/90 hover:bg-white'
+                : 'border-white/14 bg-white/8 hover:bg-white/14'
+            }`}
+          >
+            <Icon size={14}>
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </Icon>
+            <span>关闭 (Esc)</span>
+          </button>
+        </div>
       </div>
 
       {/* Center 3D Flippable Collector's Card */}
@@ -207,7 +323,7 @@ export function CollectorLightbox({
           aria-label="上一张"
           className={`fixed left-4 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-8 ${
             isGallery
-              ? 'border-[#1C1916]/14 bg-white/78 text-[#1C1916]'
+              ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
               : 'border-white/14 bg-black/48 text-[#F3ECE1]'
           } ${index <= 0 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
         >
@@ -223,7 +339,7 @@ export function CollectorLightbox({
           aria-label="下一张"
           className={`fixed right-4 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-8 ${
             isGallery
-              ? 'border-[#1C1916]/14 bg-white/78 text-[#1C1916]'
+              ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
               : 'border-white/14 bg-black/48 text-[#F3ECE1]'
           } ${index >= items.length - 1 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
         >
@@ -232,17 +348,32 @@ export function CollectorLightbox({
           </Icon>
         </button>
 
-        {/* Physical 3D 180-deg Flip Card Container */}
+        {/* Physical 3D 180-deg Paper-Flex Flip Card Container */}
         <div
-          className="holo-perspective"
+          className={`holo-perspective ${flipPulsing ? 'flip-arc-pulse' : ''}`}
+          onAnimationEnd={() => setFlipPulsing(false)}
           style={{
-            width: isLand ? 'min(820px, 84vw)' : 'min(430px, 82vw)',
-            height: isLand ? 'min(490px, 64vh)' : 'min(590px, 72vh)',
+            width: isLand ? 'min(820px, 84vw)' : 'min(450px, 84vw)',
+            height: isLand ? 'min(505px, 66vh)' : 'min(610px, 73vh)',
           }}
         >
           <div className={`flip-inner ${flipped ? 'is-flipped' : ''}`}>
+            {/* Mid-Flip Glossy Paper Light Sweep (auto-unmounts after animation) */}
+            {sheenKey > 0 && (
+              <div
+                key={sheenKey}
+                onAnimationEnd={() => setSheenKey(0)}
+                className="flip-sheen-sweep rounded-[18px]"
+              />
+            )}
+
             {/* FRONT FACE: Full-Res Holo Artwork + Live Photo */}
-            <div className="flip-face">
+            <div
+              className={`flip-face ${
+                flipped ? 'pointer-events-none invisible' : 'pointer-events-auto visible'
+              }`}
+              style={{ transition: 'visibility 0s linear 0.36s' }}
+            >
               <HoloCard
                 item={item}
                 theme={theme}
@@ -255,48 +386,67 @@ export function CollectorLightbox({
               />
             </div>
 
-            {/* BACK FACE: Embossed Collector's Colophon, 5-Color Swatch Palette & Editable Notes */}
+            {/* BACK FACE: Embossed Collector's Colophon, 5-Color Swatch Palette, ComfyUI Recipe Pack & Notes */}
             <div
-              className={`flip-face flip-back flex flex-col justify-between overflow-hidden rounded-[18px] border p-6 shadow-2xl ${
+              className={`flip-face flip-back flex flex-col justify-between overflow-hidden rounded-[18px] border p-5 shadow-2xl sm:p-6 ${
+                flipped ? 'pointer-events-auto visible z-20' : 'pointer-events-none invisible z-0'
+              } ${
                 isGallery
-                  ? 'border-[#1C1916]/16 bg-[#FAF7F0] text-[#1C1916]'
+                  ? 'border-[#141312]/18 bg-[#FFFFFF] text-[#141312]'
                   : 'border-[#E6C792]/24 bg-[#16120E] text-[#F3ECE1]'
               }`}
+              style={{ transition: 'visibility 0s linear 0.36s' }}
             >
-              {/* Engraved Inner Border */}
+              {/* Engraved Inner Hairline */}
               <div
-                className={`pointer-events-none absolute inset-[9px] rounded-[12px] border ${
-                  isGallery ? 'border-[#1C1916]/10' : 'border-[#E6C792]/16'
+                className={`pointer-events-none absolute inset-[8px] rounded-[12px] border ${
+                  isGallery ? 'border-[#141312]/10' : 'border-[#E6C792]/16'
                 }`}
               />
 
-              <div className="relative z-10 flex flex-col gap-4">
-                {/* Colophon Header */}
-                <div className="flex items-center justify-between border-b pb-3 border-current/10">
+              <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-1">
+                {/* Colophon Header + One-Click ComfyUI Copy Pack */}
+                <div className="flex items-center justify-between gap-2 border-b border-current/10 pb-2.5">
                   <div>
                     <p
-                      className="font-mono-tech text-[10px] tracking-[0.2em] uppercase"
+                      className="font-mono-tech text-[10px] font-semibold tracking-[0.18em] uppercase"
                       style={{ color: deck.accent }}
                     >
                       ATELIER VAULT · 藏品铭牌
                     </p>
-                    <p className="font-mono-tech mt-0.5 text-[11px] opacity-65">
+                    <p className="font-mono-tech mt-0.5 text-[11px] opacity-68">
                       {serialText} · {item.width} × {item.height} px
                       {item.liveVideoUrl ? ' · LIVE MP4' : ''}
                     </p>
                   </div>
-                  <span
-                    className="h-7 w-7 rounded-full border border-current/15"
-                    style={{ backgroundColor: item.ambientHex }}
-                    title={`主氛围色 ${item.ambientHex}`}
-                  />
+
+                  <button
+                    type="button"
+                    onClick={handleCopyRecipe}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                      copiedRecipe
+                        ? isGallery
+                          ? 'border-[#141312] bg-[#141312] text-white'
+                          : 'border-[#DFBD82] bg-[#DFBD82] text-[#14100C]'
+                        : isGallery
+                          ? 'border-[#141312]/18 bg-[#F6F5F0] text-[#141312] hover:bg-[#EAE7DF]'
+                          : 'border-[#DFBD82]/35 bg-[#DFBD82]/10 text-[#EBD09F] hover:bg-[#DFBD82]/20'
+                    }`}
+                    title="复制模型、LoRA 权重、采样参数、Seed 与完整提示词，可直接用于 ComfyUI 复现"
+                  >
+                    <Icon size={12}>
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </Icon>
+                    <span>{copiedRecipe ? '已复制复刻包' : '复制 ComfyUI 配方'}</span>
+                  </button>
                 </div>
 
-                {/* Card Title (Editable in Curator Mode, Read-Only Plaque for Visitors) */}
+                {/* Card Title */}
                 {isCurator ? (
                   <label className="block">
-                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
-                      藏品题名 · TITLE（可编辑）
+                    <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
+                      作品名 · TITLE（可编辑）
                     </span>
                     <input
                       type="text"
@@ -305,91 +455,144 @@ export function CollectorLightbox({
                         setDraftTitle(e.target.value)
                         onSaveTitle(item.id, e.target.value)
                       }}
-                      className={`font-editorial mt-1 w-full rounded-lg border bg-transparent px-3 py-1.5 text-[18px] font-medium tracking-[0.06em] focus:outline-none ${
+                      className={`font-editorial mt-1 w-full rounded-lg border bg-transparent px-3 py-1.5 text-[18px] font-medium tracking-[0.04em] focus:outline-none ${
                         isGallery
-                          ? 'border-[#1C1916]/14 focus:border-[#8B6A3C]'
+                          ? 'border-[#141312]/16 focus:border-[#141312]'
                           : 'border-white/12 focus:border-[#D4AF72]'
                       }`}
                     />
                   </label>
                 ) : (
                   <div>
-                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
-                      藏品题名 · TITLE
+                    <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
+                      作品名 · TITLE
                     </span>
-                    <p className="font-editorial mt-1 text-[20px] font-medium tracking-[0.07em]">
+                    <p className="font-editorial mt-0.5 text-[20px] font-medium tracking-[0.04em]">
                       {draftTitle}
                     </p>
                   </div>
                 )}
 
-                {/* Auto-Extracted 5-Color Swatch Strip (Click to Copy Hex) */}
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
-                      提取色卡 · PALETTE（点击复制）
-                    </span>
-                    {copiedHex && (
-                      <span
-                        className="font-mono-tech text-[10px] font-medium"
-                        style={{ color: deck.accent }}
-                      >
-                        已复制 {copiedHex}
+                {/* ComfyUI Technical Specs & LoRA Pills */}
+                {item.recipe && (
+                  <div
+                    className={`rounded-xl border p-2.5 ${
+                      isGallery
+                        ? 'border-[#141312]/10 bg-[#F6F5F0]'
+                        : 'border-white/10 bg-white/[0.03]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono-tech text-[10px] opacity-75">
+                      <span>{item.recipe.model.replace('.safetensors', '')}</span>
+                      <span>
+                        {item.recipe.sampler} · {item.recipe.steps} steps · CFG {item.recipe.cfg}
+                        {item.recipe.seed ? ` · Seed ${item.recipe.seed}` : ''}
                       </span>
+                    </div>
+                    {item.recipe.loras.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {item.recipe.loras.map((lora, li) => (
+                          <span
+                            key={li}
+                            className={`font-mono-tech rounded-md px-2 py-0.5 text-[9.5px] ${
+                              isGallery
+                                ? 'bg-white text-[#141312]/80 shadow-xs'
+                                : 'bg-white/8 text-[#EFE4D3]/85'
+                            }`}
+                          >
+                            {lora}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
-                  <div className="mt-2 grid grid-cols-5 gap-2">
-                    {item.palette.map((hex, i) => (
+                )}
+
+                {/* Auto-Extracted 5-Color Swatch Strip (Click Copy Hex + Find Similar by Color!) */}
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tech whitespace-nowrap text-[10px] tracking-[0.14em] uppercase opacity-58">
+                      色卡 · PALETTE
+                    </span>
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                      {copiedHex && (
+                        <span
+                          className="font-mono-tech text-[10px] font-medium"
+                          style={{ color: deck.accent }}
+                        >
+                          已复制 {copiedHex}
+                        </span>
+                      )}
                       <button
-                        key={`${hex}-${i}`}
                         type="button"
-                        onClick={() => handleCopyHex(hex)}
-                        className={`group flex flex-col items-center gap-1 rounded-lg border p-1.5 transition hover:-translate-y-0.5 ${
-                          isGallery
-                            ? 'border-[#1C1916]/10 bg-white/75'
-                            : 'border-white/10 bg-white/[0.04]'
+                        onClick={() => onFindSimilarColor(selectedSwatchHex ?? item.ambientHex)}
+                        className={`whitespace-nowrap text-[10.5px] font-medium underline underline-offset-2 transition ${
+                          isGallery ? 'text-[#7A592C]' : 'text-[#DFBD82]'
                         }`}
                       >
-                        <span
-                          className="h-7 w-full rounded-[5px] shadow-inner"
-                          style={{ backgroundColor: hex }}
-                        />
-                        <span className="font-mono-tech text-[9px] opacity-70">{hex}</span>
+                        按此色找相似图 →
                       </button>
-                    ))}
+                    </div>
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-5 gap-2">
+                    {item.palette.map((hex, i) => {
+                      const picked = selectedSwatchHex === hex
+                      return (
+                        <button
+                          key={`${hex}-${i}`}
+                          type="button"
+                          onClick={() => handleCopyHex(hex)}
+                          className={`group flex flex-col items-center gap-1 rounded-lg border p-1.5 transition hover:-translate-y-0.5 ${
+                            picked
+                              ? isGallery
+                                ? 'border-[#141312] bg-[#F6F5F0]'
+                                : 'border-[#DFBD82] bg-white/10'
+                              : isGallery
+                                ? 'border-[#141312]/10 bg-[#FAF9F5]'
+                                : 'border-white/10 bg-white/[0.04]'
+                          }`}
+                        >
+                          <span
+                            className="h-6 w-full rounded-[5px] shadow-inner"
+                            style={{ backgroundColor: hex }}
+                          />
+                          <span className="font-mono-tech text-[9px] opacity-75">{hex}</span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
 
-                {/* Prompt / Story Notes (Editable in Curator Mode, Read-Only in Visitor Mode) */}
+                {/* Prompt / Story Notes */}
                 {isCurator ? (
                   <label className="block flex-1">
-                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
-                      提示词 / 拍摄故事笔记 · NOTES（自动保存）
+                    <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
+                      提示词 / 笔记 · PROMPT & NOTES（自动保存）
                     </span>
                     <textarea
-                      rows={isLand ? 3 : 6}
+                      rows={isLand ? 3 : 4}
                       value={draftNote}
                       onChange={(e) => {
                         setDraftNote(e.target.value)
                         onSaveNote(item.id, e.target.value)
                       }}
-                      placeholder="在这里记录你的 Krea2 提示词、LoRA 配方或这张照片背后的故事..."
-                      className={`mt-1.5 w-full resize-none rounded-xl border p-3 text-[12.5px] leading-[1.65] focus:outline-none ${
+                      placeholder="在这里记录你的 Krea2 提示词或这张照片背后的故事..."
+                      className={`mt-1.5 w-full resize-none rounded-xl border p-2.5 text-[12px] leading-[1.6] focus:outline-none ${
                         isGallery
-                          ? 'border-[#1C1916]/14 bg-white/70 focus:border-[#8B6A3C]'
+                          ? 'border-[#141312]/14 bg-[#F9F8F4] focus:border-[#141312]'
                           : 'border-white/12 bg-white/[0.04] focus:border-[#D4AF72]'
                       }`}
                     />
                   </label>
                 ) : (
                   <div className="flex-1">
-                    <span className="font-mono-tech text-[10px] tracking-[0.16em] uppercase opacity-55">
-                      馆藏注解 · CURATOR NOTE
+                    <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase opacity-58">
+                      提示词 / 馆藏说明 · PROMPT & NOTE
                     </span>
                     <div
-                      className={`mt-1.5 rounded-xl border p-3 text-[12.5px] leading-[1.7] opacity-85 ${
+                      className={`mt-1.5 max-h-[115px] overflow-y-auto rounded-xl border p-2.5 text-[12px] leading-[1.65] opacity-85 ${
                         isGallery
-                          ? 'border-[#1C1916]/10 bg-white/55'
+                          ? 'border-[#141312]/10 bg-[#F9F8F4]'
                           : 'border-white/8 bg-white/[0.03]'
                       }`}
                     >
@@ -401,7 +604,7 @@ export function CollectorLightbox({
 
               <div className="relative z-10 flex items-center justify-between pt-2 text-[10.5px] opacity-55">
                 <span className="font-mono-tech">{deck.titleEn}</span>
-                <span>再次点击「翻转正面」回赏画作</span>
+                <span>按 Space 键翻回正面</span>
               </div>
             </div>
           </div>
@@ -410,25 +613,22 @@ export function CollectorLightbox({
 
       {/* Bottom Action Dock */}
       <div
-        className={`flex max-w-[96vw] flex-wrap items-center justify-center gap-1.5 rounded-full border px-2.5 py-1.5 backdrop-blur-xl ${
+        className={`relative flex max-w-[96vw] flex-wrap items-center justify-center gap-1.5 rounded-full border px-2.5 py-1.5 backdrop-blur-xl ${
           isGallery
-            ? 'border-[#1C1916]/12 bg-white/82 text-[#1C1916] shadow-lg'
+            ? 'border-[#141312]/14 bg-white/94 text-[#141312] shadow-lg'
             : 'border-[#E6C792]/18 bg-[#18130F]/88 text-[#F3ECE1] shadow-2xl'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         <button
           type="button"
-          onClick={() => {
-            vaultAudio.playCardFlip180()
-            setFlipped((v) => !v)
-          }}
+          onClick={triggerFlip}
           className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[11.5px] font-medium transition ${
             isGallery
-              ? 'bg-[#1C1916] text-[#F8F5EE] hover:bg-[#332E28]'
+              ? 'bg-[#141312] text-[#F9F8F4] hover:bg-[#2E2C29]'
               : 'bg-[#DFBD82] text-[#14100C] hover:bg-[#EBD09F]'
           }`}
-          title="翻转卡片查看背面铭牌与色卡（快捷键 Space）"
+          title="翻转卡片查看背面配方与色卡（快捷键 Space）"
         >
           <Icon size={14}>
             <polyline points="17 1 21 5 17 9" />
@@ -439,6 +639,29 @@ export function CollectorLightbox({
           <span>{flipped ? '翻转正面' : '翻转卡背'}</span>
         </button>
 
+        {flipped && (
+          <button
+            type="button"
+            onClick={handleCopyRecipe}
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] font-medium transition ${
+              copiedRecipe
+                ? isGallery
+                  ? 'bg-[#141312]/14 text-[#141312]'
+                  : 'bg-[#DFBD82]/24 text-[#EBD09F]'
+                : isGallery
+                  ? 'hover:bg-[#141312]/8'
+                  : 'hover:bg-white/10'
+            }`}
+            title="一键复制 ComfyUI 复刻配方与提示词"
+          >
+            <Icon size={13}>
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </Icon>
+            <span>{copiedRecipe ? '已复制复刻包' : '复制配方'}</span>
+          </button>
+        )}
+
         {isCurator && (
           <button
             type="button"
@@ -446,10 +669,10 @@ export function CollectorLightbox({
             className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
               isPinnedCover
                 ? isGallery
-                  ? 'bg-[#8B6A3C]/14 text-[#8B6A3C] font-medium'
+                  ? 'bg-[#7A592C]/14 text-[#7A592C] font-medium'
                   : 'bg-[#DFBD82]/18 text-[#EBD09F] font-medium'
                 : isGallery
-                  ? 'hover:bg-[#1C1916]/8'
+                  ? 'hover:bg-[#141312]/8'
                   : 'hover:bg-white/10'
             }`}
             title="将此张设为首页卡盒展示的 4 张封面之一"
@@ -466,7 +689,7 @@ export function CollectorLightbox({
           type="button"
           onClick={onBlindBoxRedraw}
           className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
-            isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
+            isGallery ? 'hover:bg-[#141312]/8' : 'hover:bg-white/10'
           }`}
           title="全馆随机再抽一张盲盒藏品"
         >
@@ -485,7 +708,7 @@ export function CollectorLightbox({
             type="button"
             onClick={() => setLivePaused((v) => !v)}
             className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
-              isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
+              isGallery ? 'hover:bg-[#141312]/8' : 'hover:bg-white/10'
             }`}
           >
             <Icon size={13}>
@@ -508,10 +731,10 @@ export function CollectorLightbox({
           className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
             isFavorite
               ? isGallery
-                ? 'bg-[#8B6A3C]/14 text-[#8B6A3C] font-medium'
+                ? 'bg-[#7A592C]/14 text-[#7A592C] font-medium'
                 : 'bg-[#DFBD82]/18 text-[#EBD09F] font-medium'
               : isGallery
-                ? 'hover:bg-[#1C1916]/8'
+                ? 'hover:bg-[#141312]/8'
                 : 'hover:bg-white/10'
           }`}
           title="点亮或取消星标精选"
@@ -532,13 +755,13 @@ export function CollectorLightbox({
             className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
               autoPlay
                 ? isGallery
-                  ? 'bg-[#1C1916]/12 text-[#1C1916] font-medium'
+                  ? 'bg-[#141312]/12 text-[#141312] font-medium'
                   : 'bg-white/16 text-white font-medium'
                 : isGallery
-                  ? 'hover:bg-[#1C1916]/8'
+                  ? 'hover:bg-[#141312]/8'
                   : 'hover:bg-white/10'
             }`}
-            title="开启/暂停 4.2 秒自动展播"
+            title="开启/暂停 4.2 秒自动翻看"
           >
             <Icon size={13}>
               {autoPlay ? (
@@ -556,38 +779,90 @@ export function CollectorLightbox({
 
         {isCurator && (
           <>
-            <button
-              type="button"
-              onClick={handleDownload}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
-                isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
-              }`}
-              title="下载高清藏品图片"
-            >
-              <Icon size={13}>
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </Icon>
-              <span>下载原图</span>
-            </button>
-
-            {item.liveVideoUrl && (
+            {/* Unified Original + Wallpaper Crop + Live MP4 Download Popover */}
+            <div className="relative">
               <button
                 type="button"
-                onClick={handleDownloadVideo}
+                onClick={() => setDownloadMenuOpen((v) => !v)}
                 className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
-                  isGallery ? 'hover:bg-[#1C1916]/8' : 'hover:bg-white/10'
+                  downloadMenuOpen
+                    ? isGallery
+                      ? 'bg-[#141312]/12 font-medium'
+                      : 'bg-white/16 font-medium'
+                    : isGallery
+                      ? 'hover:bg-[#141312]/8'
+                      : 'hover:bg-white/10'
                 }`}
-                title="下载 Live 微动 MP4 原视频"
+                title="下载原图、按手机/桌面分辨率裁切壁纸或导出 Live 视频"
               >
                 <Icon size={13}>
-                  <rect x="2" y="4" width="20" height="16" rx="2" />
-                  <polygon points="10 9 15 12 10 15 10 9" />
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
                 </Icon>
-                <span>下载微动</span>
+                <span>下载 / 壁纸裁切</span>
               </button>
-            )}
+
+              {downloadMenuOpen && (
+                <div
+                  className={`absolute right-0 bottom-full mb-2.5 w-[236px] overflow-hidden rounded-[16px] border p-1.5 shadow-2xl backdrop-blur-xl ${
+                    isGallery
+                      ? 'border-[#141312]/16 bg-white/98 text-[#141312]'
+                      : 'border-[#E6C792]/22 bg-[#1A1511]/96 text-[#F3ECE1]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={handleDownloadOriginal}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[12px] transition ${
+                      isGallery ? 'hover:bg-[#141312]/6' : 'hover:bg-white/8'
+                    }`}
+                  >
+                    <span className="font-medium">原图高清 WebP</span>
+                    <span className="font-mono-tech text-[10px] opacity-55">
+                      {item.width}×{item.height}
+                    </span>
+                  </button>
+
+                  {item.liveVideoUrl && (
+                    <button
+                      type="button"
+                      onClick={handleDownloadVideo}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[12px] transition ${
+                        isGallery ? 'hover:bg-[#141312]/6' : 'hover:bg-white/8'
+                      }`}
+                    >
+                      <span className="font-medium">Live 微动原视频</span>
+                      <span className="font-mono-tech text-[10px] opacity-55">MP4</span>
+                    </button>
+                  )}
+
+                  <div className="my-1 border-t border-current/10" />
+                  <p className="px-3 py-1 font-mono-tech text-[9.5px] tracking-[0.14em] uppercase opacity-50">
+                    壁纸智能裁切 · WALLPAPER
+                  </p>
+
+                  {WALLPAPER_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={Boolean(exportingPreset)}
+                      onClick={() => void handleDownloadWallpaper(preset)}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[12px] transition disabled:opacity-50 ${
+                        isGallery ? 'hover:bg-[#141312]/6' : 'hover:bg-white/8'
+                      }`}
+                    >
+                      <span>
+                        {exportingPreset === preset.id ? '裁切导出中...' : preset.label}
+                      </span>
+                      <span className="font-mono-tech text-[10px] opacity-55">
+                        {preset.sublabel}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
