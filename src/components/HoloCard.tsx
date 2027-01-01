@@ -308,9 +308,13 @@ export function HoloCard({
           </div>
         )}
 
-        {/* Subtle Editorial Bottom Caption Gradient */}
+        {/* Subtle Editorial Bottom Caption Gradient — hidden by default, revealed only on hover */}
         {showCaption && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-4 pt-12 pb-3.5 text-white">
+          <div
+            className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-4 pt-12 pb-3.5 text-white transition-all duration-300 ${
+              hovered ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+            }`}
+          >
             <div className="font-editorial truncate text-[16px] font-medium tracking-[0.08em]">
               {item.title}
             </div>
