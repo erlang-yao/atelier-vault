@@ -67,6 +67,19 @@ function quadBezier(p0: number, p1: number, p2: number, t: number): number {
 }
 
 /**
+ * Symmetrical center-out crown wave delay:
+ * Front-facing center cards ignite first, then left & right wings unfurl in stereo symmetry
+ * (never left-half-then-right-half!), with middle tier leading top & bottom tiers by 95ms.
+ */
+function getSymmetricLaunchDelay(entry: RingEntry): number {
+  const norm = ((entry.angleDeg % 360) + 360) % 360
+  const frontDist = Math.min(norm, 360 - norm) // 0 deg = dead center front, 180 deg = back
+  const tierDelay = entry.tier === 0 ? 0 : 95
+  const microJitter = (entry.globalIdx * 17) % 42
+  return Math.round((frontDist / 180) * 460 + tierDelay + microJitter)
+}
+
+/**
  * 3D Circular Ring Photo Wall (3D 环幕照片墙) V2:
  * - Independent Counter-Rotating 3-Tier Rings: Top CW, Middle CCW, Bottom CW!
  * - Cinematic Slipcase Fly-Out + 60fps Canvas Colored Comet-Trail Assembly Animation on entry & deck switch!
@@ -221,10 +234,15 @@ export function OrbitRingGallery({
       return
     }
     setHoveredEntry(null)
+    // Align ring symmetry axis dead-center toward viewer before unfurling
+    rotTopRef.current = 0
+    rotMidRef.current = 0
+    rotBotRef.current = 0
+    velUserRef.current = 0
     setEntrancePhase('prep')
     vaultAudio.playBlindBoxShuffle()
 
-    // Double-rAF guarantees the browser commits the 'prep' transform before starting the GPU transition (no 180ms stall!)
+    // Double-rAF guarantees the browser commits the coiled vortex start before starting the GPU transition
     let innerRaf = 0
     const outerRaf = window.requestAnimationFrame(() => {
       innerRaf = window.requestAnimationFrame(() => {
@@ -233,7 +251,7 @@ export function OrbitRingGallery({
     })
     const readyTimer = window.setTimeout(() => {
       setEntrancePhase('ready')
-    }, 1820)
+    }, 1680)
 
     const canvas = trailCanvasRef.current
     const stage = stageRef.current
@@ -262,50 +280,47 @@ export function OrbitRingGallery({
       }
     }
 
-    // Pre-allocate ONE reusable portal radial gradient (zero GC/GPU gradient allocations per frame!)
-    const portalCenterX = cw * 0.5
-    const portalCenterY = ch * 0.96
-    const portalGrad = ctx.createRadialGradient(
-      portalCenterX,
-      portalCenterY,
-      8,
-      portalCenterX,
-      portalCenterY,
-      Math.min(cw * 0.42, 340),
-    )
-    portalGrad.addColorStop(0, 'rgba(255, 248, 215, 0.72)')
-    portalGrad.addColorStop(0.35, 'rgba(105, 232, 255, 0.36)')
-    portalGrad.addColorStop(0.68, 'rgba(205, 130, 255, 0.16)')
-    portalGrad.addColorStop(1, 'rgba(0,0,0,0)')
+    // Pre-allocate ONE reusable central star-core nova radial gradient + anamorphic flare gradient (0 allocs/frame!)
+    const cx = cw * 0.5
+    const cy = ch * 0.5
+    const coreRadius = Math.min(cw, ch) * 0.44
+    const coreGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, coreRadius)
+    coreGrad.addColorStop(0, 'rgba(255, 252, 232, 0.92)')
+    coreGrad.addColorStop(0.22, 'rgba(255, 224, 145, 0.55)')
+    coreGrad.addColorStop(0.5, 'rgba(104, 232, 255, 0.28)')
+    coreGrad.addColorStop(0.78, 'rgba(196, 128, 255, 0.12)')
+    coreGrad.addColorStop(1, 'rgba(0,0,0,0)')
 
-    // 5 spread launch portals + prime-hashed bezier arcs so cards fan out organically (zero 2-clump split!)
-    const origins = [
-      { x: cw * 0.18, y: ch * 0.94 },
-      { x: cw * 0.34, y: ch * 0.96 },
-      { x: cw * 0.5, y: ch * 0.97 },
-      { x: cw * 0.66, y: ch * 0.96 },
-      { x: cw * 0.82, y: ch * 0.94 },
-    ]
+    const flareW = Math.min(cw * 0.88, 920)
+    const flareGrad = ctx.createLinearGradient(cx - flareW * 0.5, cy, cx + flareW * 0.5, cy)
+    flareGrad.addColorStop(0, 'rgba(0,0,0,0)')
+    flareGrad.addColorStop(0.28, 'rgba(108, 240, 255, 0.55)')
+    flareGrad.addColorStop(0.5, 'rgba(255, 252, 235, 0.95)')
+    flareGrad.addColorStop(0.72, 'rgba(255, 212, 132, 0.55)')
+    flareGrad.addColorStop(1, 'rgba(0,0,0,0)')
+
     const rainbowAccents = ['#FFE499', '#6CF4FF', '#D68CFF', '#FF8CC6', '#72F5BA']
 
+    // Symmetrical center-core vortex explosion: meteors spiral outward simultaneously to left & right wings!
     const comets: CometParticle[] = entries.map((entry, idx) => {
-      const origin = origins[(idx * 2 + entry.tier + 3) % origins.length]
       const rad = (entry.angleDeg * Math.PI) / 180
-      const endX = cw * 0.5 + Math.sin(rad) * Math.min(cw * 0.45, 500)
-      const endY = ch * 0.5 + entry.yOffset * 0.88 - Math.cos(rad) * 36
-      const arcHash = ((idx * 37 + entry.tier * 13 + 7) % 11) - 5 // -5..+5 organic spread
-      const ctrlX = (origin.x + endX) * 0.5 + arcHash * 54
-      const ctrlY = Math.min(origin.y, endY) - 65 - ((idx * 29) % 180)
-      const jitter = (idx * 53) % 160
+      const endX = cx + Math.sin(rad) * Math.min(cw * 0.45, 500)
+      const endY = cy + entry.yOffset * 0.88 - Math.cos(rad) * 36
+      const dx = endX - cx
+      const dy = endY - cy
+      const swirlSign = entry.tier === 0 ? 1 : -1
+      // Perpendicular swirl control point so every meteor spirals radially outward from the center core
+      const ctrlX = cx + dx * 0.45 - dy * 0.42 * swirlSign
+      const ctrlY = cy + dy * 0.45 + dx * 0.34 * swirlSign
       return {
-        startX: origin.x,
-        startY: origin.y,
+        startX: cx,
+        startY: cy,
         ctrlX,
         ctrlY,
         endX,
         endY,
-        delay: Math.min(780, idx * 11 + jitter),
-        duration: 780 + (idx % 5) * 55,
+        delay: getSymmetricLaunchDelay(entry),
+        duration: 640 + (idx % 4) * 45,
         color: entry.item.ambientHex,
         secondaryColor: rainbowAccents[idx % rainbowAccents.length],
         landed: false,
@@ -333,21 +348,29 @@ export function OrbitRingGallery({
       ctx.clearRect(0, 0, cw, ch)
       ctx.globalCompositeOperation = isGallery ? 'source-over' : 'lighter'
 
-      // 1. Pre-allocated Glowing Portal Wash at Bottom Center (0..1200ms)
-      if (elapsed < 1200) {
-        const portalFade = Math.max(0, 1 - elapsed / 1200)
-        ctx.globalAlpha = portalFade
-        ctx.fillStyle = portalGrad
-        ctx.fillRect(0, ch * 0.55, cw, ch * 0.45)
-
-        // Elliptical golden portal seal ring expanding from bottom center
-        const sealR = 55 + easeOutExpo(Math.min(1, elapsed / 820)) * 185
-        ctx.strokeStyle = '#FFE499'
-        ctx.globalAlpha = portalFade * (isGallery ? 0.5 : 0.8)
-        ctx.lineWidth = 2.2
+      // 1. Central Star-Core Nova + Anamorphic Cinema Flare Burst (0..920ms)
+      if (elapsed < 920) {
+        const p = elapsed / 920
+        const fade = (1 - p) * (1 - p)
+        ctx.globalAlpha = fade * (isGallery ? 0.45 : 0.92)
+        ctx.fillStyle = coreGrad
         ctx.beginPath()
-        ctx.ellipse(portalCenterX, ch * 0.94, sealR, sealR * 0.24, 0, 0, Math.PI * 2)
-        ctx.stroke()
+        ctx.arc(cx, cy, coreRadius, 0, Math.PI * 2)
+        ctx.fill()
+
+        // Cinema horizontal anamorphic star-flare slicing across the center
+        const streakScale = 0.25 + easeOutExpo(Math.min(1, elapsed / 420)) * 0.75
+        const curW = flareW * streakScale
+        ctx.globalAlpha = fade * (isGallery ? 0.35 : 0.85)
+        ctx.fillStyle = flareGrad
+        ctx.fillRect(cx - curW * 0.5, cy - 2, curW, 4)
+        ctx.globalAlpha = fade * (isGallery ? 0.16 : 0.34)
+        ctx.fillRect(cx - curW * 0.42, cy - 11, curW * 0.84, 22)
+
+        // Bright 4-point diamond starburst right at the vortex heart
+        ctx.globalAlpha = fade * (isGallery ? 0.55 : 0.98)
+        ctx.fillStyle = '#FFFDF4'
+        drawStar(cx, cy, 10 + (1 - p) * 18)
       }
 
       // 2. Triple-Layer Luminous Plasma Comet Ribbons + Wake Sparks
@@ -473,26 +496,26 @@ export function OrbitRingGallery({
         }
       }
 
-      // 4. Twin Grand 3D Perspective Shockwave Rings as Wall Locks Into Place (1150..2250ms)
-      if (elapsed > 1100 && elapsed < 2250) {
+      // 4. Twin Grand 3D Perspective Shockwave Rings as Galaxy Crown Unfurls (460..1450ms)
+      if (elapsed > 460 && elapsed < 1450) {
         anyActive = true
-        const p1 = Math.min(1, (elapsed - 1100) / 960)
+        const p1 = Math.min(1, (elapsed - 460) / 860)
         const r1 = 60 + easeOutExpo(p1) * Math.max(cw, ch) * 0.48
         ctx.globalAlpha = (1 - p1) * (isGallery ? 0.42 : 0.72)
         ctx.strokeStyle = '#FFE49A'
         ctx.lineWidth = 3.2 * (1 - p1) + 0.6
         ctx.beginPath()
-        ctx.ellipse(cw * 0.5, ch * 0.5, r1, r1 * 0.34, 0, 0, Math.PI * 2)
+        ctx.ellipse(cx, cy, r1, r1 * 0.34, 0, 0, Math.PI * 2)
         ctx.stroke()
 
-        if (elapsed > 1280) {
-          const p2 = Math.min(1, (elapsed - 1280) / 920)
+        if (elapsed > 610) {
+          const p2 = Math.min(1, (elapsed - 610) / 820)
           const r2 = 40 + easeOutExpo(p2) * Math.max(cw, ch) * 0.44
           ctx.globalAlpha = (1 - p2) * (isGallery ? 0.36 : 0.66)
           ctx.strokeStyle = '#6CF0FF'
           ctx.lineWidth = 2.6 * (1 - p2) + 0.5
           ctx.beginPath()
-          ctx.ellipse(cw * 0.5, ch * 0.5, r2, r2 * 0.34, 0, 0, Math.PI * 2)
+          ctx.ellipse(cx, cy, r2, r2 * 0.34, 0, 0, Math.PI * 2)
           ctx.stroke()
         }
       }
@@ -500,7 +523,7 @@ export function OrbitRingGallery({
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'source-over'
 
-      if (anyActive && elapsed < 2700) {
+      if (anyActive && elapsed < 2100) {
         rafId = window.requestAnimationFrame(drawFrame)
       } else {
         ctx.clearRect(0, 0, cw, ch)
@@ -609,14 +632,15 @@ export function OrbitRingGallery({
     list.map((entry) => {
       const isHovered = entrancePhase === 'ready' && hoveredEntry?.item.id === entry.item.id
       const popZ = isHovered ? 38 : 0
-      const launchDelay = Math.min(780, entry.globalIdx * 11 + ((entry.globalIdx * 53) % 160))
+      const launchDelay = getSymmetricLaunchDelay(entry)
       const isPrep = entrancePhase === 'prep'
       const isFlying = entrancePhase === 'flying'
 
-      // Exact matched 4-function transform list (rotateY, translate3d, rotateX, scale) so browser uses pure GPU interpolation (zero CPU matrix fallback!)
-      const startAngleOffset = (((entry.globalIdx * 23) % 7) - 3) * 18
+      // Coiled 3D Galaxy Vortex Unwind: counter-twisted core bursts radially & symmetrically outward to left + right wings!
+      const vortexSwirl = entry.tier === 0 ? 115 : -115
+      const startPitch = entry.tier * -26
       const transformStr = isPrep
-        ? `rotateY(${(entry.angleDeg + startAngleOffset).toFixed(1)}deg) translate3d(0, 380px, 40px) rotateX(42deg) scale(0.16)`
+        ? `rotateY(${(entry.angleDeg + vortexSwirl).toFixed(1)}deg) translate3d(0, ${(entry.yOffset * 0.22).toFixed(0)}px, 48px) rotateX(${startPitch}deg) scale(0.14)`
         : `rotateY(${entry.angleDeg.toFixed(2)}deg) translate3d(0, ${entry.yOffset}px, ${entry.radius + popZ}px) rotateX(0deg) scale(${isHovered ? 1.13 : 1})`
 
       return (
@@ -653,7 +677,7 @@ export function OrbitRingGallery({
             transition: isPrep
               ? 'none'
               : isFlying
-                ? `transform 820ms cubic-bezier(0.22, 1, 0.36, 1) ${launchDelay}ms, opacity 340ms ease ${launchDelay}ms`
+                ? `transform 920ms cubic-bezier(0.16, 1, 0.3, 1) ${launchDelay}ms, opacity 320ms ease ${launchDelay}ms`
                 : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
             borderColor: isHovered ? '#FFF2C2' : isGallery ? 'rgba(20,19,18,0.82)' : `${entry.item.ambientHex}88`,
             boxShadow: isHovered
