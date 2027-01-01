@@ -106,6 +106,7 @@ export function OrbitRingGallery({
   const [cameraMode, setCameraMode] = useState<'close' | 'standard' | 'wide'>('standard')
   const [hoveredEntry, setHoveredEntry] = useState<RingEntry | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [launchKey, setLaunchKey] = useState(1)
   const [entrancePhase, setEntrancePhase] = useState<'prep' | 'flying' | 'ready'>(() =>
     isMobileLiteMode() ? 'ready' : 'prep',
@@ -132,6 +133,22 @@ export function OrbitRingGallery({
   useEffect(() => {
     hoveredRef.current = Boolean(hoveredEntry)
   }, [hoveredEntry])
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [])
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      stageRef.current?.requestFullscreen?.().catch(() => {
+        document.documentElement.requestFullscreen?.().catch(() => {})
+      })
+    } else {
+      document.exitFullscreen?.().catch(() => {})
+    }
+  }
 
   // Build circular 3D ring placements grouped into 3 counter-rotating tiers
   const { entries, topEntries, midEntries, botEntries, isMultiTier, cardW, cardH, baseCameraZ } =
@@ -733,68 +750,9 @@ export function OrbitRingGallery({
       )
     })
 
-  const ink = isGallery ? 'text-[#141312]' : 'text-[#F6F0E6]'
-  const muted = isGallery ? 'text-[#2B2825]/60' : 'text-[#E7DAC6]/60'
-
   return (
-    <section className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 pt-3 pb-10 sm:px-10">
-      {/* Header Row */}
-      <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
-        <div>
-          <p className={`font-mono-tech text-[10.5px] tracking-[0.2em] uppercase ${muted}`}>
-            3D ORBIT RING WALL · {isMultiTier ? '上顺 · 中逆 · 下顺三层交错环幕' : '360° 单盒星环照片墙'}（
-            {entries.length} 张）
-          </p>
-          <h2
-            className={`font-editorial mt-1 text-[24px] font-medium tracking-[0.06em] sm:text-[28px] ${ink}`}
-          >
-            {isMultiTier ? '三层逆向环幕，流光出盒成阵' : '单盒星环，360° 环视赏画'}
-          </h2>
-        </div>
-
-        {/* Deck Filter Chips */}
-        <div className="flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-          <button
-            type="button"
-            onClick={() => setSelectedDeckId(null)}
-            className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] transition ${
-              selectedDeckId === null
-                ? isGallery
-                  ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
-                  : 'border-[#DFBD82] bg-[#DFBD82] text-[#14100C] font-medium'
-                : isGallery
-                  ? 'border-[#141312]/14 bg-white/85 text-[#141312]/72 hover:text-[#141312]'
-                  : 'border-white/14 bg-white/5 text-[#E7DAC6]/72 hover:text-[#F6F0E6]'
-            }`}
-          >
-            全馆三层环幕
-          </button>
-          {decks.map((d) => {
-            const active = selectedDeckId === d.id
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setSelectedDeckId(active ? null : d.id)}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] transition ${
-                  active
-                    ? isGallery
-                      ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
-                      : 'border-[#DFBD82]/60 bg-white/14 text-[#F6F0E6] font-medium'
-                    : isGallery
-                      ? 'border-[#141312]/12 bg-white/80 text-[#141312]/72 hover:bg-white'
-                      : 'border-white/12 bg-white/[0.04] text-[#E7DAC6]/72 hover:bg-white/10'
-                }`}
-              >
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: d.accent }} />
-                <span>{d.titleZh}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 3D Cylindrical Photo Ring Stage */}
+    <section className="relative flex w-full flex-1 flex-col">
+      {/* Full-Viewport Edge-to-Edge 3D Cylindrical Photo Ring Stage */}
       <div
         ref={stageRef}
         onPointerDown={handlePointerDown}
@@ -805,15 +763,60 @@ export function OrbitRingGallery({
           handlePointerUp()
           targetPitchXRef.current = -4
         }}
-        className={`relative h-[60vh] min-h-[440px] w-full overflow-hidden rounded-[24px] border select-none touch-none sm:h-[68vh] sm:min-h-[560px] ${
+        className={`relative min-h-[calc(100vh-58px)] w-full flex-1 overflow-hidden select-none touch-none ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         } ${
           isGallery
-            ? 'border-[#141312]/14 bg-[#F6F5F0] shadow-[inset_0_0_80px_rgba(20,18,16,0.05)]'
-            : 'border-[#E6C792]/16 bg-[#09080A] shadow-[inset_0_0_120px_rgba(0,0,0,0.88)]'
+            ? 'bg-[#F6F5F0]'
+            : 'bg-[#09080A]'
         }`}
         style={{ perspective: '1320px' }}
       >
+        {/* Floating Top Deck Filter Chip Bar Overlaid Cleanly Over Full-Bleed Stage */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pointer-events-none absolute inset-x-3 top-3 z-30 flex justify-center sm:inset-x-6 sm:top-4"
+        >
+          <div className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
+            <button
+              type="button"
+              onClick={() => setSelectedDeckId(null)}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] backdrop-blur-md transition ${
+                selectedDeckId === null
+                  ? isGallery
+                    ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
+                    : 'border-[#DFBD82] bg-[#DFBD82] text-[#14100C] font-medium'
+                  : isGallery
+                    ? 'border-[#141312]/16 bg-white/88 text-[#141312]/78 hover:bg-white hover:text-[#141312]'
+                    : 'border-white/14 bg-black/52 text-[#E7DAC6]/78 hover:bg-black/72 hover:text-[#F6F0E6]'
+              }`}
+            >
+              全馆三层环幕 ({entries.length})
+            </button>
+            {decks.map((d) => {
+              const active = selectedDeckId === d.id
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setSelectedDeckId(active ? null : d.id)}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] backdrop-blur-md transition ${
+                    active
+                      ? isGallery
+                        ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
+                        : 'border-[#DFBD82]/65 bg-[#201912]/90 text-[#F6F0E6] font-medium'
+                      : isGallery
+                        ? 'border-[#141312]/14 bg-white/85 text-[#141312]/76 hover:bg-white'
+                        : 'border-white/12 bg-black/48 text-[#E7DAC6]/76 hover:bg-black/70'
+                  }`}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: d.accent }} />
+                  <span>{d.titleZh}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
         {/* Dynamic Ambient Glow Behind Cylinder */}
         <div
           className="pointer-events-none absolute inset-0 transition-all duration-700"
@@ -1000,6 +1003,21 @@ export function OrbitRingGallery({
             title="切换环幕视距（近景 / 标准 / 全景）"
           >
             {cameraMode === 'close' ? '近景' : cameraMode === 'wide' ? '全景' : '标准视距'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] transition hover:bg-current/10 sm:flex"
+            title="进入 / 退出浏览器真全屏"
+          >
+            <Icon size={12}>
+              <path d="M15 3h6v6" />
+              <path d="M9 21H3v-6" />
+              <path d="M21 3l-7 7" />
+              <path d="M3 21l7-7" />
+            </Icon>
+            <span>{isFullscreen ? '退全屏' : '全屏'}</span>
           </button>
 
           <button

@@ -771,7 +771,7 @@ export default function App() {
             : 'border-white/5 bg-[#0E0C0A]/86 text-[#F3ECE1]'
         }`}
       >
-        <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-10 sm:py-3.5">
+        <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-8 sm:py-3.5">
         <button
           type="button"
           onClick={() => {

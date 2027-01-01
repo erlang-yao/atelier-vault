@@ -309,82 +309,69 @@ export function ColorConstellationView({
     setPan({ x: 0, y: 0 })
   }
 
-  const ink = isGallery ? 'text-[#141312]' : 'text-[#F6F0E6]'
-  const muted = isGallery ? 'text-[#2B2825]/60' : 'text-[#E7DAC6]/60'
-
   return (
-    <section className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 pt-3 pb-8 sm:px-10 sm:pb-10">
-      {/* Header Row: Title + Deck Spotlight Filter Chips */}
-      <div className="mb-3 flex flex-col justify-between gap-2.5 sm:mb-4 sm:gap-3 lg:flex-row lg:items-end">
-        <div>
-          <p className={`font-mono-tech text-[10.5px] tracking-[0.2em] uppercase ${muted}`}>
-            360° CHROMATIC CONSTELLATION · 全馆色相星图（{nodes.length} 颗藏品星点）
-          </p>
-          <h2 className={`font-editorial mt-1 text-[22px] font-medium tracking-[0.06em] sm:text-[28px] ${ink}`}>
-            按色相与饱和度铺开整座藏馆
-          </h2>
-        </div>
-
-        {/* Deck Spotlight Chips */}
-        <div className="flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-          <button
-            type="button"
-            onClick={() => setSpotlightDeckId(null)}
-            className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] transition ${
-              spotlightDeckId === null
-                ? isGallery
-                  ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
-                  : 'border-[#DFBD82] bg-[#DFBD82] text-[#14100C] font-medium'
-                : isGallery
-                  ? 'border-[#141312]/14 bg-white/85 text-[#141312]/72 hover:text-[#141312]'
-                  : 'border-white/14 bg-white/5 text-[#E7DAC6]/72 hover:text-[#F6F0E6]'
-            }`}
-          >
-            全部星群
-          </button>
-          {decks.map((d) => {
-            const active = spotlightDeckId === d.id
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setSpotlightDeckId(active ? null : d.id)}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] transition ${
-                  active
-                    ? isGallery
-                      ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
-                      : 'border-[#DFBD82]/60 bg-white/14 text-[#F6F0E6] font-medium'
-                    : isGallery
-                      ? 'border-[#141312]/12 bg-white/80 text-[#141312]/72 hover:bg-white'
-                      : 'border-white/12 bg-white/[0.04] text-[#E7DAC6]/72 hover:bg-white/10'
-                }`}
-              >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: d.accent }}
-                />
-                <span>{d.titleZh}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Interactive Pannable & Zoomable Chromatic Starfield Stage */}
+    <section className="relative flex w-full flex-1 flex-col">
+      {/* Full-Viewport Edge-to-Edge Interactive Pannable & Zoomable Chromatic Starfield Stage */}
       <div
         ref={stageRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative h-[60vh] min-h-[420px] w-full overflow-hidden rounded-[24px] border select-none touch-none sm:h-[68vh] sm:min-h-[540px] ${
+        className={`relative min-h-[calc(100vh-58px)] w-full flex-1 overflow-hidden select-none touch-none ${
           isPanning ? 'cursor-grabbing' : 'cursor-grab'
         } ${
-          isGallery
-            ? 'border-[#141312]/14 bg-[#FAF9F5] shadow-[inset_0_0_60px_rgba(20,18,16,0.04)]'
-            : 'border-[#E6C792]/16 bg-[#0B0908] shadow-[inset_0_0_100px_rgba(0,0,0,0.85)]'
+          isGallery ? 'bg-[#FAF9F5]' : 'bg-[#0B0908]'
         }`}
       >
+        {/* Floating Top Deck Spotlight Filter Bar */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pointer-events-none absolute inset-x-3 top-3 z-30 flex justify-center sm:inset-x-6 sm:top-4"
+        >
+          <div className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
+            <button
+              type="button"
+              onClick={() => setSpotlightDeckId(null)}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] backdrop-blur-md transition ${
+                spotlightDeckId === null
+                  ? isGallery
+                    ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
+                    : 'border-[#DFBD82] bg-[#DFBD82] text-[#14100C] font-medium'
+                  : isGallery
+                    ? 'border-[#141312]/16 bg-white/88 text-[#141312]/78 hover:bg-white hover:text-[#141312]'
+                    : 'border-white/14 bg-black/52 text-[#E7DAC6]/78 hover:bg-black/72 hover:text-[#F6F0E6]'
+              }`}
+            >
+              全部星群 ({nodes.length})
+            </button>
+            {decks.map((d) => {
+              const active = spotlightDeckId === d.id
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setSpotlightDeckId(active ? null : d.id)}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] backdrop-blur-md transition ${
+                    active
+                      ? isGallery
+                        ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
+                        : 'border-[#DFBD82]/65 bg-[#201912]/90 text-[#F6F0E6] font-medium'
+                      : isGallery
+                        ? 'border-[#141312]/14 bg-white/85 text-[#141312]/76 hover:bg-white'
+                        : 'border-white/12 bg-black/48 text-[#E7DAC6]/76 hover:bg-black/70'
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: d.accent }}
+                  />
+                  <span>{d.titleZh}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
         {/* Subtle Deep Nebula Aura */}
         <div
           className="pointer-events-none absolute inset-0 transition-all duration-700"
