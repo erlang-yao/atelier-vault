@@ -77,14 +77,17 @@ export function CrateTray({
 
   const stepIndex = (delta: number) => {
     if (items.length <= 1) return
-    const next = (safeIndex + delta + items.length) % items.length
+    const next =
+      viewMode === 'tarot'
+        ? Math.max(0, Math.min(items.length - 1, safeIndex + delta))
+        : (safeIndex + delta + items.length) % items.length
     if (next !== safeIndex) {
       vaultAudio.playCrateFlip()
       onChangeActiveIndex(next)
     }
   }
 
-  // Non-passive wheel listener on the 3D Crate & Tarot Astrolabe stages so mouse wheel loops endlessly
+  // Non-passive wheel listener: endless circular loop in Crate, linear ordered sweep in Tarot fan
   useEffect(() => {
     const el = crateStageRef.current
     if (!el || (viewMode !== 'crate' && viewMode !== 'tarot') || items.length <= 1) return
@@ -95,7 +98,11 @@ export function CrateTray({
       const now = performance.now()
       if (now - wheelLockRef.current < 165) return
       wheelLockRef.current = now
-      const next = (safeIndex + (dominant > 0 ? 1 : -1) + items.length) % items.length
+      const step = dominant > 0 ? 1 : -1
+      const next =
+        viewMode === 'tarot'
+          ? Math.max(0, Math.min(items.length - 1, safeIndex + step))
+          : (safeIndex + step + items.length) % items.length
       if (next !== safeIndex) {
         vaultAudio.playCrateFlip()
         onChangeActiveIndex(next)
@@ -795,14 +802,14 @@ export function CrateTray({
 
           {/* Upper Stage: Color-Matched Magic Array + Tilted 3D Floor Ring (Desktop) + Elevated Hero Card */}
           <div className="relative flex h-[356px] w-full items-center justify-center sm:h-[420px]">
-            {/* Left / Right Subtle Step Buttons (endless circular wrap!) */}
+            {/* Left / Right Subtle Step Buttons (linear non-looping in Tarot fan) */}
             <button
               type="button"
-              disabled={items.length <= 1}
+              disabled={safeIndex <= 0}
               onClick={() => stepIndex(-1)}
               aria-label="上一张"
               className={`absolute left-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-4 ${pillSurface} ${
-                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                safeIndex <= 0 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -812,11 +819,11 @@ export function CrateTray({
 
             <button
               type="button"
-              disabled={items.length <= 1}
+              disabled={safeIndex >= items.length - 1}
               onClick={() => stepIndex(1)}
               aria-label="下一张"
               className={`absolute right-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-4 ${pillSurface} ${
-                items.length <= 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+                safeIndex >= items.length - 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
               }`}
             >
               <Icon size={18}>
@@ -961,20 +968,20 @@ export function CrateTray({
             })()}
           </div>
 
-          {/* Lower Stage: Endless Circular Curved Gilded Tarot Fan Hand */}
+          {/* Lower Stage: Ordered Stationary Curved Gilded Tarot Fan Hand (non-looping) */}
           <div className="relative -mt-2 flex h-[182px] w-full max-w-[1040px] items-end justify-center overflow-visible sm:h-[238px]">
             {(() => {
               const maxFan = liteMode ? 7 : 13
-              const fanCount = Math.min(items.length, maxFan)
-              const half = Math.floor(fanCount / 2)
-              const fanEntries = Array.from({ length: fanCount }, (_, localIdx) => {
-                const rel = localIdx - half
-                const realIdx = (safeIndex + rel + items.length) % items.length
-                return { card: items[realIdx], realIdx, localIdx, rel }
-              })
-              const fanSlice = fanEntries
+              const half = Math.floor(maxFan / 2)
+              let start = Math.max(0, safeIndex - half)
+              const end = Math.min(items.length, start + maxFan)
+              start = Math.max(0, end - maxFan)
+              const fanSlice = items.slice(start, end)
+              const fanMid = (fanSlice.length - 1) / 2
 
-              return fanSlice.map(({ card, realIdx, localIdx, rel }) => {
+              return fanSlice.map((card, localIdx) => {
+                const realIdx = start + localIdx
+                const rel = localIdx - fanMid
                 const isSelected = realIdx === safeIndex
                 const isHov = hoveredTarotIdx === realIdx
 
