@@ -29,13 +29,15 @@ interface AmbientMote {
   size: number
   phase: number
   colorIdx: number
+  kind: 'spark' | 'bokeh' | 'diamond'
 }
 
 /**
- * 60fps Prismatic Tarot Magic Canvas:
- * - Twin counter-swirling aurora light ribbons orbiting around the summoned card
- * - Rising luminous stardust & twinkling 4-point diamond flares
- * - Radiant 46-particle summoning burst + vertical light pillar on every card change
+ * 60fps High-Luminance Prismatic Tarot VFX Engine ("光污染拉满版"):
+ * - Rotating volumetric god-ray light fans + cinema anamorphic horizontal lens flare
+ * - 4 counter-swirling neon plasma energy ribbons with white-hot incandescent cores
+ * - 105 luminous bokeh light orbs, rising embers, and twinkling 4-point diamond flares
+ * - 84-spark radial prismatic summoning explosion + twin light shockwaves on every card change
  */
 export function TarotMagicCanvas({
   accentHex,
@@ -47,6 +49,7 @@ export function TarotMagicCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const burstsRef = useRef<BurstSpark[]>([])
   const pillarAlphaRef = useRef(0)
+  const flarePulseRef = useRef(0)
   const colorsRef = useRef({
     accent: accentHex,
     ambient: ambientHex,
@@ -64,36 +67,37 @@ export function TarotMagicCanvas({
     }
   }, [accentHex, ambientHex, palette])
 
-  // Trigger radial prismatic spark burst + vertical beam pulse whenever summonKey changes
+  // Explosive 84-spark summoning burst + intense anamorphic lens flare on card/array change
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
     const cx = rect.width * 0.5
-    const cy = rect.height * 0.44
+    const cy = rect.height * 0.43
     const burstColors =
       palette && palette.length > 0
-        ? [ambientHex, ...palette, '#FFF6D4', accentHex]
+        ? [ambientHex, ...palette, '#FFF9DE', '#7DF4FF', '#FF98D4']
         : [ambientHex, accentHex, '#7DF3FF', '#D68CFF', '#FFF4C8', '#FF94C8']
 
     const nextSparks: BurstSpark[] = []
-    for (let i = 0; i < 56; i++) {
-      const ang = (i / 56) * Math.PI * 2 + (Math.random() - 0.5) * 0.22
-      const spd = 2.8 + Math.random() * 6.4
+    for (let i = 0; i < 84; i++) {
+      const ang = (i / 84) * Math.PI * 2 + (Math.random() - 0.5) * 0.2
+      const spd = 2.6 + Math.random() * 8.6
       nextSparks.push({
-        x: cx + Math.cos(ang) * (20 + Math.random() * 30),
-        y: cy + Math.sin(ang) * (20 + Math.random() * 30),
+        x: cx + Math.cos(ang) * (16 + Math.random() * 34),
+        y: cy + Math.sin(ang) * (16 + Math.random() * 34),
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 0.9,
+        vy: Math.sin(ang) * spd - 0.8,
         life: 0,
-        maxLife: 36 + Math.random() * 36,
-        size: 2.2 + Math.random() * 4.8,
+        maxLife: 38 + Math.random() * 44,
+        size: 2.4 + Math.random() * 5.8,
         color: burstColors[i % burstColors.length],
         isDiamond: i % 2 === 0,
       })
     }
-    burstsRef.current = [...burstsRef.current.slice(-40), ...nextSparks]
-    pillarAlphaRef.current = 1
+    burstsRef.current = [...burstsRef.current.slice(-60), ...nextSparks]
+    pillarAlphaRef.current = 1.25
+    flarePulseRef.current = 1
   }, [summonKey, accentHex, ambientHex, palette])
 
   useEffect(() => {
@@ -103,8 +107,8 @@ export function TarotMagicCanvas({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    let cw = 800
-    let ch = 500
+    let cw = 900
+    let ch = 600
     let dpr = Math.min(2, window.devicePixelRatio || 1)
 
     const resize = () => {
@@ -118,15 +122,16 @@ export function TarotMagicCanvas({
     resize()
     window.addEventListener('resize', resize)
 
-    // Seed continuous rising stardust motes
-    const motes: AmbientMote[] = Array.from({ length: 44 }, (_, i) => ({
+    // 105 luminous floating bokeh orbs, stardust sparks & twinkling 4-point diamonds
+    const motes: AmbientMote[] = Array.from({ length: 105 }, (_, i) => ({
       x: Math.random() * cw,
       y: Math.random() * ch,
-      vy: -(0.28 + Math.random() * 0.65),
-      vx: (Math.random() - 0.5) * 0.28,
-      size: 1.2 + Math.random() * 2.8,
-      phase: (i / 44) * Math.PI * 2,
-      colorIdx: i % 4,
+      vy: -(0.22 + Math.random() * 0.85),
+      vx: (Math.random() - 0.5) * 0.45,
+      size: i % 7 === 0 ? 10 + Math.random() * 18 : 1.4 + Math.random() * 3.6,
+      phase: (i / 105) * Math.PI * 2,
+      colorIdx: i % 5,
+      kind: i % 7 === 0 ? 'bokeh' : i % 3 === 0 ? 'diamond' : 'spark',
     }))
 
     let rafId = 0
@@ -134,52 +139,97 @@ export function TarotMagicCanvas({
 
     const drawDiamond = (x: number, y: number, r: number) => {
       ctx.beginPath()
-      ctx.moveTo(x, y - r * 1.45)
-      ctx.quadraticCurveTo(x, y, x + r * 1.45, y)
-      ctx.quadraticCurveTo(x, y, x, y + r * 1.45)
-      ctx.quadraticCurveTo(x, y, x - r * 1.45, y)
-      ctx.quadraticCurveTo(x, y, x, y - r * 1.45)
+      ctx.moveTo(x, y - r * 1.65)
+      ctx.quadraticCurveTo(x, y, x + r * 1.65, y)
+      ctx.quadraticCurveTo(x, y, x, y + r * 1.65)
+      ctx.quadraticCurveTo(x, y, x - r * 1.65, y)
+      ctx.quadraticCurveTo(x, y, x, y - r * 1.65)
       ctx.fill()
     }
 
     const frame = (now: number) => {
       const t = (now - startTime) * 0.001
       const { accent, ambient, swatches } = colorsRef.current
-      const activePalette = [ambient, swatches[0] || accent, swatches[1] || '#7DF3FF', swatches[2] || '#D68CFF']
+      const activePalette = [
+        ambient,
+        swatches[0] || accent,
+        swatches[1] || '#7DF3FF',
+        swatches[2] || '#D68CFF',
+        '#FFF5CC',
+      ]
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, cw, ch)
       ctx.globalCompositeOperation = isGallery ? 'source-over' : 'lighter'
 
       const cx = cw * 0.5
-      const cy = ch * 0.44
+      const cy = ch * 0.43
 
-      // 1. Vertical Prismatic Summoning Light Pillar (flashes on card change, settles to gentle glow)
-      pillarAlphaRef.current = Math.max(0.18, pillarAlphaRef.current * 0.94)
-      const pGrad = ctx.createLinearGradient(cx - 170, cy, cx + 170, cy)
+      // 1. Rotating Volumetric God-Ray Beams Sweeping Behind the Magic Array
+      const rayCount = 14
+      const rayRadius = Math.max(cw, ch) * 0.62
+      for (let i = 0; i < rayCount; i++) {
+        const ang = (i / rayCount) * Math.PI * 2 + t * (i % 2 === 0 ? 0.12 : -0.09)
+        const halfSpread = 0.048 + 0.025 * Math.sin(t * 1.6 + i)
+        const rayGrad = ctx.createRadialGradient(cx, cy, 24, cx, cy, rayRadius)
+        const col = activePalette[i % 4]
+        rayGrad.addColorStop(0, col)
+        rayGrad.addColorStop(0.45, col)
+        rayGrad.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.globalAlpha = (isGallery ? 0.05 : 0.11 + 0.05 * Math.sin(t * 2.1 + i * 1.3))
+        ctx.fillStyle = rayGrad
+        ctx.beginPath()
+        ctx.moveTo(cx, cy)
+        ctx.arc(cx, cy, rayRadius, ang - halfSpread, ang + halfSpread)
+        ctx.closePath()
+        ctx.fill()
+      }
+
+      // 2. Cinema Anamorphic Horizontal Lens Flare Streak + Vertical Summoning Light Pillar
+      pillarAlphaRef.current = Math.max(0.32, pillarAlphaRef.current * 0.945)
+      flarePulseRef.current = Math.max(0.42, flarePulseRef.current * 0.94)
+
+      const pGrad = ctx.createLinearGradient(cx - 230, cy, cx + 230, cy)
       pGrad.addColorStop(0, 'rgba(0,0,0,0)')
-      pGrad.addColorStop(0.28, isGallery ? 'rgba(130,170,220,0.06)' : 'rgba(110,225,255,0.12)')
-      pGrad.addColorStop(0.5, isGallery ? 'rgba(215,175,110,0.14)' : 'rgba(255,244,205,0.22)')
-      pGrad.addColorStop(0.72, isGallery ? 'rgba(180,140,225,0.06)' : 'rgba(210,140,255,0.12)')
+      pGrad.addColorStop(0.26, ambient)
+      pGrad.addColorStop(0.5, '#FFF8DF')
+      pGrad.addColorStop(0.74, activePalette[2])
       pGrad.addColorStop(1, 'rgba(0,0,0,0)')
-      ctx.globalAlpha = pillarAlphaRef.current * (isGallery ? 0.65 : 1)
+      ctx.globalAlpha = pillarAlphaRef.current * (isGallery ? 0.14 : 0.28)
       ctx.fillStyle = pGrad
-      ctx.fillRect(cx - 170, 0, 340, ch)
+      ctx.fillRect(cx - 230, 0, 460, ch)
 
-      // 2. Triple Counter-Swirling Color-Matched Aurora Ribbons Orbiting the Hero Card
-      for (let ribbon = 0; ribbon < 3; ribbon++) {
+      // Horizontal Anamorphic Cinema Flare across the stage
+      const flareW = Math.min(cw * 0.92, 980)
+      const hFlare = ctx.createLinearGradient(cx - flareW * 0.5, cy, cx + flareW * 0.5, cy)
+      hFlare.addColorStop(0, 'rgba(0,0,0,0)')
+      hFlare.addColorStop(0.24, ambient)
+      hFlare.addColorStop(0.45, '#FFF9E2')
+      hFlare.addColorStop(0.5, '#FFFFFF')
+      hFlare.addColorStop(0.55, '#FFF9E2')
+      hFlare.addColorStop(0.76, activePalette[3])
+      hFlare.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.globalAlpha = flarePulseRef.current * (isGallery ? 0.2 : 0.52)
+      ctx.fillStyle = hFlare
+      ctx.fillRect(cx - flareW * 0.5, cy - 2.5, flareW, 5)
+      ctx.globalAlpha = flarePulseRef.current * (isGallery ? 0.1 : 0.24)
+      ctx.fillRect(cx - flareW * 0.42, cy - 16, flareW * 0.84, 32)
+
+      // 3. Four Counter-Swirling Neon Plasma Ribbons Orbiting the Hero Card
+      for (let ribbon = 0; ribbon < 4; ribbon++) {
         const dir = ribbon % 2 === 0 ? 1 : -1
-        const rx = ribbon === 0 ? 242 : ribbon === 1 ? 286 : 204
-        const ry = ribbon === 0 ? 116 : ribbon === 1 ? 148 : 96
-        const tilt = ribbon === 0 ? -0.34 : ribbon === 1 ? 0.36 : 0.08
-        const headAngle = t * (ribbon === 0 ? 0.96 : ribbon === 1 ? 0.72 : 1.15) * dir + ribbon * 2.1
+        const rx = [258, 308, 224, 344][ribbon]
+        const ry = [122, 162, 102, 192][ribbon]
+        const tilt = [-0.36, 0.38, 0.12, -0.18][ribbon]
+        const speed = [1.05, 0.78, 1.24, 0.62][ribbon]
+        const headAngle = t * speed * dir + ribbon * 1.65
         const ribbonColor = activePalette[ribbon % activePalette.length]
 
-        const segs = 30
+        const segs = 36
         for (let s = 1; s <= segs; s++) {
           const frac = s / segs
-          const a0 = headAngle - (1 - (s - 1) / segs) * 2.25 * dir
-          const a1 = headAngle - (1 - frac) * 2.25 * dir
+          const a0 = headAngle - (1 - (s - 1) / segs) * 2.6 * dir
+          const a1 = headAngle - (1 - frac) * 2.6 * dir
 
           const lx0 = Math.cos(a0) * rx
           const ly0 = Math.sin(a0) * ry
@@ -191,61 +241,92 @@ export function TarotMagicCanvas({
           const x1 = cx + lx1 * Math.cos(tilt) - ly1 * Math.sin(tilt)
           const y1 = cy + lx1 * Math.sin(tilt) + ly1 * Math.cos(tilt)
 
-          // Outer glow ribbon
-          ctx.strokeStyle = ribbonColor
-          ctx.globalAlpha = frac * frac * (isGallery ? 0.24 : 0.46)
-          ctx.lineWidth = 2.4 + frac * 9.5
           ctx.lineCap = 'round'
+          // Wide plasma halo
+          ctx.strokeStyle = ribbonColor
+          ctx.globalAlpha = frac * frac * (isGallery ? 0.18 : 0.38)
+          ctx.lineWidth = 4 + frac * 16
           ctx.beginPath()
           ctx.moveTo(x0, y0)
           ctx.lineTo(x1, y1)
           ctx.stroke()
 
-          // Incandescent core
-          ctx.strokeStyle = '#FFF9E6'
-          ctx.globalAlpha = frac * frac * (isGallery ? 0.26 : 0.72)
-          ctx.lineWidth = 0.9 + frac * 2.4
+          // Vivid mid neon ribbon
+          ctx.strokeStyle = ribbonColor
+          ctx.globalAlpha = frac * frac * (isGallery ? 0.38 : 0.82)
+          ctx.lineWidth = 1.6 + frac * 5.2
+          ctx.beginPath()
+          ctx.moveTo(x0, y0)
+          ctx.lineTo(x1, y1)
+          ctx.stroke()
+
+          // White-hot core
+          ctx.strokeStyle = '#FFFDF5'
+          ctx.globalAlpha = frac * frac * (isGallery ? 0.3 : 0.94)
+          ctx.lineWidth = 0.8 + frac * 2.2
           ctx.beginPath()
           ctx.moveTo(x0, y0)
           ctx.lineTo(x1, y1)
           ctx.stroke()
         }
+
+        // Starburst comet head on each orbital ribbon!
+        const lxh = Math.cos(headAngle) * rx
+        const lyh = Math.sin(headAngle) * ry
+        const hx = cx + lxh * Math.cos(tilt) - lyh * Math.sin(tilt)
+        const hy = cy + lxh * Math.sin(tilt) + lyh * Math.cos(tilt)
+        ctx.globalAlpha = isGallery ? 0.65 : 0.96
+        ctx.fillStyle = '#FFFDF2'
+        drawDiamond(hx, hy, 5.5)
       }
 
-      // 3. Rising Luminous Stardust Motes
+      // 4. 105 Floating Bokeh Orbs, Rising Embers & Diamond Sparkles
       for (const m of motes) {
         m.y += m.vy
-        m.x += m.vx + Math.sin(t * 1.4 + m.phase) * 0.18
-        if (m.y < -10) {
-          m.y = ch + 10
-          m.x = cx + (Math.random() - 0.5) * Math.min(cw, 780)
+        m.x += m.vx + Math.sin(t * 1.5 + m.phase) * 0.25
+        if (m.y < -28) {
+          m.y = ch + 28
+          m.x = cx + (Math.random() - 0.5) * Math.min(cw, 980)
         }
-        const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 3.2 + m.phase))
-        ctx.globalAlpha = twinkle * (isGallery ? 0.45 : 0.85)
-        ctx.fillStyle = activePalette[m.colorIdx]
-        if (m.size > 2.6) {
+        const twinkle = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3.4 + m.phase))
+        const col = activePalette[m.colorIdx]
+        if (m.kind === 'bokeh') {
+          const bGrad = ctx.createRadialGradient(m.x, m.y, 1, m.x, m.y, m.size)
+          bGrad.addColorStop(0, '#FFFDF5')
+          bGrad.addColorStop(0.35, col)
+          bGrad.addColorStop(1, 'rgba(0,0,0,0)')
+          ctx.globalAlpha = twinkle * (isGallery ? 0.16 : 0.34)
+          ctx.fillStyle = bGrad
+          ctx.beginPath()
+          ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2)
+          ctx.fill()
+        } else if (m.kind === 'diamond') {
+          ctx.globalAlpha = twinkle * (isGallery ? 0.52 : 0.92)
+          ctx.fillStyle = col
           drawDiamond(m.x, m.y, m.size)
         } else {
+          ctx.globalAlpha = twinkle * (isGallery ? 0.48 : 0.88)
+          ctx.fillStyle = col
           ctx.beginPath()
           ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2)
           ctx.fill()
         }
       }
 
-      // 4. Radial Summoning Burst Sparks
+      // 5. Explosive 84-Spark Summoning Burst
       const alive: BurstSpark[] = []
       for (const sp of burstsRef.current) {
         sp.life += 1
         if (sp.life >= sp.maxLife) continue
         sp.x += sp.vx
         sp.y += sp.vy
-        sp.vx *= 0.955
-        sp.vy *= 0.955
+        sp.vx *= 0.952
+        sp.vy *= 0.952
         const fade = 1 - sp.life / sp.maxLife
-        ctx.globalAlpha = fade * (isGallery ? 0.65 : 0.95)
+        ctx.globalAlpha = fade * (isGallery ? 0.68 : 0.98)
         ctx.fillStyle = sp.color
         if (sp.isDiamond) {
-          drawDiamond(sp.x, sp.y, sp.size * (0.5 + fade * 0.7))
+          drawDiamond(sp.x, sp.y, sp.size * (0.5 + fade * 0.85))
         } else {
           ctx.beginPath()
           ctx.arc(sp.x, sp.y, sp.size * fade, 0, Math.PI * 2)

@@ -817,14 +817,23 @@ export function CrateTray({
             {/* Multi-Layer Color-Matched Cosmic Nebula + 640px Vertical Magic Array + 3D Floor Magic Ring */}
             {activeItem && (
               <>
+                {/* Intense Color-Matched Volumetric Corona Halo + Rotating Conic Prism Wheel */}
                 <div
-                  className="pointer-events-none absolute top-1/2 left-1/2 h-[580px] w-[860px] -translate-x-1/2 -translate-y-1/2 blur-2xl transition-all duration-700"
+                  className="pointer-events-none absolute top-1/2 left-1/2 h-[660px] w-[980px] -translate-x-1/2 -translate-y-1/2 blur-3xl transition-all duration-700"
                   style={{
                     background: isGallery
-                      ? `radial-gradient(ellipse 52% 48% at 50% 48%, ${activeItem.ambientHex}34 0%, ${activeItem.palette[1] ?? '#7BA8E8'}16 45%, transparent 74%)`
-                      : `radial-gradient(ellipse 56% 52% at 50% 48%, ${activeItem.ambientHex}62 0%, ${activeItem.palette[1] ?? '#7C62F5'}2c 38%, ${activeItem.palette[2] ?? '#FFC670'}18 60%, transparent 78%)`,
+                      ? `radial-gradient(ellipse 56% 52% at 50% 48%, ${activeItem.ambientHex}42 0%, ${activeItem.palette[1] ?? '#7BA8E8'}22 45%, transparent 74%)`
+                      : `radial-gradient(ellipse 58% 54% at 50% 48%, ${activeItem.ambientHex}88 0%, ${activeItem.palette[1] ?? '#7C62F5'}44 36%, ${activeItem.palette[2] ?? '#FFC670'}26 58%, transparent 78%)`,
                   }}
                 />
+                {!isGallery && (
+                  <div
+                    className="astrolabe-spin-slow pointer-events-none absolute top-1/2 left-1/2 h-[620px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-38 blur-2xl"
+                    style={{
+                      background: `conic-gradient(from 0deg, ${activeItem.ambientHex}00, ${activeItem.ambientHex}99, transparent 22%, ${activeArrayMeta.signatureHex}88, transparent 48%, ${activeItem.palette[1] ?? '#82E6FF'}99, transparent 74%, ${activeItem.ambientHex}00)`,
+                    }}
+                  />
+                )}
 
                 {/* Tilted 3D Perspective Floor Magic Array Ring Beneath the Summoned Card */}
                 <div

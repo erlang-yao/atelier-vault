@@ -193,9 +193,10 @@ export function CelestialAstrolabeSvg({
     >
       <defs>
         <radialGradient id={`arrGlow-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={primary} stopOpacity={isGallery ? 0.24 : vibrant ? 0.46 : 0.28} />
-          <stop offset="36%" stopColor={secondary} stopOpacity={isGallery ? 0.1 : vibrant ? 0.24 : 0.12} />
-          <stop offset="68%" stopColor={tertiary} stopOpacity={isGallery ? 0.05 : vibrant ? 0.14 : 0.07} />
+          <stop offset="0%" stopColor={highlight} stopOpacity={isGallery ? 0.25 : vibrant ? 0.58 : 0.3} />
+          <stop offset="24%" stopColor={primary} stopOpacity={isGallery ? 0.22 : vibrant ? 0.62 : 0.32} />
+          <stop offset="52%" stopColor={secondary} stopOpacity={isGallery ? 0.12 : vibrant ? 0.36 : 0.16} />
+          <stop offset="78%" stopColor={tertiary} stopOpacity={isGallery ? 0.06 : vibrant ? 0.2 : 0.08} />
           <stop offset="100%" stopColor={primary} stopOpacity="0" />
         </radialGradient>
 
@@ -212,17 +213,35 @@ export function CelestialAstrolabeSvg({
           <stop offset="100%" stopColor={primary} />
         </linearGradient>
 
-        <filter id={`arrBloom-${uid}`} x="-25%" y="-25%" width="150%" height="150%">
-          <feGaussianBlur stdDeviation={vibrant ? '3.8' : '2.2'} result="blur" />
+        {/* Dual-Pass Intense Neon Super-Bloom Filter (Tight Core + Wide Halo) */}
+        <filter id={`arrBloom-${uid}`} x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation={vibrant ? '3.2' : '2.0'} result="tightGlow" />
+          <feGaussianBlur in="SourceGraphic" stdDeviation={vibrant ? '10.5' : '5.5'} result="wideGlow" />
           <feMerge>
-            <feMergeNode in="blur" />
+            <feMergeNode in="wideGlow" />
+            <feMergeNode in="tightGlow" />
+            <feMergeNode in="tightGlow" />
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
       </defs>
 
-      {/* Deep Color-Matched Halo Nebula */}
-      <circle cx="0" cy="0" r="300" fill={`url(#arrGlow-${uid})`} />
+      {/* Deep Color-Matched Halo Nebula + Volumetric Rotating God-Ray Beams */}
+      <circle cx="0" cy="0" r="308" fill={`url(#arrGlow-${uid})`} />
+
+      {vibrant && !isGallery && (
+        <g className="astrolabe-spin-slow" opacity="0.52">
+          {Array.from({ length: 16 }, (_, i) => i * 22.5).map((deg, idx) => (
+            <polygon
+              key={deg}
+              points="0,0 -18,-308 18,-308"
+              fill={idx % 2 === 0 ? secondary : primary}
+              fillOpacity={idx % 4 === 0 ? 0.22 : 0.11}
+              transform={`rotate(${deg})`}
+            />
+          ))}
+        </g>
+      )}
 
       {/* =====================================================================
        * LAYER 1 (COMMON OUTER ASTROLABE PERIMETER): High-Density 96-Tick Dial
@@ -273,13 +292,15 @@ export function CelestialAstrolabeSvg({
       </g>
 
       {/* =====================================================================
-       * LAYER 2 (FAST ORBITAL COMET ARCS — Counter-Rotating Energy Trails)
+       * LAYER 2 (FAST ORBITAL COMET ARCS — High-Bloom Counter-Rotating Energy Trails)
        * =================================================================== */}
       <g className="astrolabe-spin-fast-ccw" filter={!isGallery ? `url(#arrBloom-${uid})` : undefined}>
-        <path d="M 186 -186 A 264 264 0 0 1 262 36" stroke={secondary} strokeWidth="2.8" strokeLinecap="round" strokeOpacity={0.9 * opScale} />
-        <path d="M -194 178 A 264 264 0 0 1 -260 -46" stroke={primary} strokeWidth="2.6" strokeLinecap="round" strokeOpacity={0.85 * opScale} />
-        <path d="M -70 -248 A 256 256 0 0 1 132 -218" stroke={tertiary} strokeWidth="2.1" strokeLinecap="round" strokeOpacity={0.78 * opScale} />
-        <path d="M 90 236 A 252 252 0 0 1 -118 222" stroke={extraHex} strokeWidth="1.9" strokeLinecap="round" strokeOpacity={0.7 * opScale} />
+        <path d="M 186 -186 A 264 264 0 0 1 262 36" stroke={secondary} strokeWidth="4.2" strokeLinecap="round" strokeOpacity={0.96 * opScale} />
+        <path d="M -194 178 A 264 264 0 0 1 -260 -46" stroke={primary} strokeWidth="4.0" strokeLinecap="round" strokeOpacity={0.94 * opScale} />
+        <path d="M -70 -248 A 256 256 0 0 1 132 -218" stroke={tertiary} strokeWidth="3.2" strokeLinecap="round" strokeOpacity={0.9 * opScale} />
+        <path d="M 90 236 A 252 252 0 0 1 -118 222" stroke={extraHex} strokeWidth="3.0" strokeLinecap="round" strokeOpacity={0.85 * opScale} />
+        <path d="M 142 142 A 200 200 0 0 1 -36 196" stroke={highlight} strokeWidth="2.4" strokeLinecap="round" strokeOpacity={0.88 * opScale} />
+        <path d="M -142 -142 A 200 200 0 0 1 36 -196" stroke={secondary} strokeWidth="2.4" strokeLinecap="round" strokeOpacity={0.88 * opScale} />
       </g>
 
       {/* =====================================================================
