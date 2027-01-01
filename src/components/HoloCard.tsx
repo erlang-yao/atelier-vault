@@ -46,6 +46,11 @@ export function HoloCard({
   const [hovered, setHovered] = useState(false)
   const [gyroLive, setGyroLive] = useState(false)
   const [videoReady, setVideoReady] = useState(false)
+  const [fullResLoaded, setFullResLoaded] = useState(false)
+
+  useEffect(() => {
+    setFullResLoaded(false)
+  }, [item.imageUrl])
 
   const shouldPlayVideo = Boolean(item.liveVideoUrl) && (autoPlayLive || hovered)
   const isGallery = theme === 'gallery'
@@ -157,13 +162,29 @@ export function HoloCard({
           hovered || gyroLive ? '' : 'is-idle'
         }`}
       >
+        {/* Instant Zero-Flash Cached Thumbnail Layer Underneath Full-Res Image */}
+        {useFullRes && item.thumbUrl !== item.imageUrl && (
+          <img
+            src={item.thumbUrl}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
+        )}
+
         {/* Base Artwork Image */}
         <img
           src={useFullRes ? item.imageUrl : item.thumbUrl}
           alt={item.title}
           loading={useFullRes ? 'eager' : 'lazy'}
           draggable={false}
-          className="h-full w-full object-cover"
+          onLoad={() => setFullResLoaded(true)}
+          className={`relative h-full w-full object-cover transition-opacity duration-200 ${
+            useFullRes && item.thumbUrl !== item.imageUrl && !fullResLoaded
+              ? 'opacity-0'
+              : 'opacity-100'
+          }`}
         />
 
         {/* Seamless Live Photo Video Overlay */}

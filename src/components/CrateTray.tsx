@@ -10,6 +10,7 @@ import { vaultAudio } from '../utils/vaultAudio'
 import { CelestialAstrolabeSvg } from './CelestialAstrolabeSvg'
 import { HoloCard } from './HoloCard'
 import { Icon } from './Icons'
+import { TarotMagicCanvas } from './TarotMagicCanvas'
 
 interface CrateTrayProps {
   deck: SeedDeck
@@ -95,6 +96,19 @@ export function CrateTray({
     el.addEventListener('wheel', onNativeWheel, { passive: false })
     return () => el.removeEventListener('wheel', onNativeWheel)
   }, [viewMode, items.length, safeIndex, onChangeActiveIndex])
+
+  // Silently preload adjacent full-res artworks so Tarot/Crate switching paints in 0ms with zero flash
+  useEffect(() => {
+    if (items.length <= 1) return
+    const offsets = [-2, -1, 1, 2]
+    for (const off of offsets) {
+      const idx = safeIndex + off
+      if (idx >= 0 && idx < items.length) {
+        const img = new Image()
+        img.src = items[idx].imageUrl
+      }
+    }
+  }, [items, safeIndex])
 
   // Keyboard left/right navigation inside Crate & Tarot Astrolabe views
   useEffect(() => {
@@ -731,6 +745,16 @@ export function CrateTray({
           onPointerUp={handleStagePointerUp}
           className="relative flex flex-1 flex-col items-center justify-between overflow-visible pt-4 pb-4"
         >
+          {/* 60fps Prismatic Aurora Ribbons, Rising Stardust & 48-Spark Summoning Burst */}
+          {activeItem && (
+            <TarotMagicCanvas
+              accentHex={deck.accent}
+              ambientHex={activeItem.ambientHex}
+              summonKey={activeItem.id}
+              theme={theme}
+            />
+          )}
+
           {/* Upper Stage: Spinning Celestial Astrolabe + Elevated Active Hero Tarot Card */}
           <div className="relative flex h-[380px] w-full items-center justify-center sm:h-[405px]">
             {/* Left / Right Subtle Step Buttons */}
