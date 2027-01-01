@@ -1,6 +1,6 @@
 export type VaultTheme = 'nocturne' | 'gallery'
 
-export type TrayViewMode = 'crate' | 'wall'
+export type TrayViewMode = 'crate' | 'tarot' | 'wall'
 
 export interface ComfyRecipe {
   model: string

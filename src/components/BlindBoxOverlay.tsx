@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { VaultItem, VaultTheme } from '../types/vault'
+import { CelestialAstrolabeSvg } from './CelestialAstrolabeSvg'
 
 interface BlindBoxOverlayProps {
   sampleCards: VaultItem[]
@@ -48,9 +49,24 @@ export function BlindBoxOverlay({
       }}
     >
       <div
-        className="relative flex h-[400px] w-full max-w-[780px] items-center justify-center"
+        className="relative flex h-[460px] w-full max-w-[820px] items-center justify-center"
         style={{ perspective: '1400px' }}
       >
+        {/* Spinning Celestial Astrolabe Halo Behind Summoned Card */}
+        <div
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 transition-all duration-500"
+          style={{
+            opacity: stage === 'reveal' ? 1 : 0.62,
+            transform: `translate(-50%, -50%) scale(${stage === 'reveal' ? 1.04 : 0.86})`,
+          }}
+        >
+          <CelestialAstrolabeSvg
+            accentHex="#DFBD82"
+            ambientHex={winner.ambientHex}
+            theme={theme}
+            size={540}
+          />
+        </div>
         {cards.map((card, i) => {
           const mid = (cards.length - 1) / 2
           const d = i - mid

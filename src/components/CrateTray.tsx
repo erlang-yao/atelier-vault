@@ -7,6 +7,7 @@ import {
 } from 'react'
 import type { SeedDeck, TrayViewMode, VaultItem, VaultTheme } from '../types/vault'
 import { vaultAudio } from '../utils/vaultAudio'
+import { CelestialAstrolabeSvg } from './CelestialAstrolabeSvg'
 import { HoloCard } from './HoloCard'
 import { Icon } from './Icons'
 
@@ -58,6 +59,7 @@ export function CrateTray({
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null)
   const [dragTargetItemId, setDragTargetItemId] = useState<string | null>(null)
   const [moveMenuItemId, setMoveMenuItemId] = useState<string | null>(null)
+  const [hoveredTarotIdx, setHoveredTarotIdx] = useState<number | null>(null)
   const draggingItemIdRef = useRef<string | null>(null)
   const wheelLockRef = useRef(0)
   const dragStartXRef = useRef<number | null>(null)
@@ -73,10 +75,10 @@ export function CrateTray({
     }
   }
 
-  // Non-passive wheel listener on the 3D Crate stage so mouse wheel flips cards smoothly without scrolling outer page
+  // Non-passive wheel listener on the 3D Crate & Tarot Astrolabe stages so mouse wheel flips cards smoothly
   useEffect(() => {
     const el = crateStageRef.current
-    if (!el || viewMode !== 'crate' || items.length <= 1) return
+    if (!el || (viewMode !== 'crate' && viewMode !== 'tarot') || items.length <= 1) return
     const onNativeWheel = (e: WheelEvent) => {
       const dominant = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
       if (Math.abs(dominant) < 10) return
@@ -94,11 +96,11 @@ export function CrateTray({
     return () => el.removeEventListener('wheel', onNativeWheel)
   }, [viewMode, items.length, safeIndex, onChangeActiveIndex])
 
-  // Keyboard left/right navigation inside Crate view
+  // Keyboard left/right navigation inside Crate & Tarot Astrolabe views
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (viewMode !== 'crate') return
+      if (viewMode !== 'crate' && viewMode !== 'tarot') return
       if (e.key === 'ArrowRight') {
         e.preventDefault()
         stepIndex(1)
@@ -260,6 +262,23 @@ export function CrateTray({
                 <path d="M22 7v10" />
               </Icon>
               <span>抽拉翻阅</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('tarot')}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition ${
+                viewMode === 'tarot'
+                  ? isGallery
+                    ? 'bg-[#1C1916] text-[#F8F5EE]'
+                    : 'bg-[#DFBD82] text-[#14100C] font-medium'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              <Icon size={13}>
+                <circle cx="12" cy="10" r="6" />
+                <path d="M5 20c2.2-2.4 4.6-3.5 7-3.5s4.8 1.1 7 3.5" />
+              </Icon>
+              <span>塔罗星阵</span>
             </button>
             <button
               type="button"
@@ -701,6 +720,185 @@ export function CrateTray({
               </p>
             </div>
           )}
+        </div>
+      ) : viewMode === 'tarot' ? (
+        /* -------------------------------------------------------------------
+         * MODE B: Celestial Tarot Astrolabe + Curved Gilded Fan (塔罗星阵抽牌)
+         * ----------------------------------------------------------------- */
+        <div
+          ref={crateStageRef}
+          onPointerDown={handleStagePointerDown}
+          onPointerUp={handleStagePointerUp}
+          className="relative flex flex-1 flex-col items-center justify-between overflow-visible pt-4 pb-4"
+        >
+          {/* Upper Stage: Spinning Celestial Astrolabe + Elevated Active Hero Tarot Card */}
+          <div className="relative flex h-[380px] w-full items-center justify-center sm:h-[405px]">
+            {/* Left / Right Subtle Step Buttons */}
+            <button
+              type="button"
+              disabled={safeIndex <= 0}
+              onClick={() => stepIndex(-1)}
+              aria-label="上一张"
+              className={`absolute left-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-4 ${pillSurface} ${
+                safeIndex <= 0 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+              }`}
+            >
+              <Icon size={18}>
+                <polyline points="15 18 9 12 15 6" />
+              </Icon>
+            </button>
+
+            <button
+              type="button"
+              disabled={safeIndex >= items.length - 1}
+              onClick={() => stepIndex(1)}
+              aria-label="下一张"
+              className={`absolute right-1 z-30 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-4 ${pillSurface} ${
+                safeIndex >= items.length - 1 ? 'pointer-events-none opacity-25' : 'hover:scale-105'
+              }`}
+            >
+              <Icon size={18}>
+                <polyline points="9 18 15 12 9 6" />
+              </Icon>
+            </button>
+
+            {/* Spinning Golden-Cyan Celestial Astrolabe Halo */}
+            {activeItem && (
+              <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                <CelestialAstrolabeSvg
+                  accentHex={deck.accent}
+                  ambientHex={activeItem.ambientHex}
+                  theme={theme}
+                  size={490}
+                />
+              </div>
+            )}
+
+            {/* Elevated Hero Tarot Card Centered Inside the Astrolabe */}
+            {activeItem && (
+              <div
+                key={activeItem.id}
+                className="relative z-20 cursor-zoom-in transition-all duration-500"
+                style={{
+                  width: activeItem.width > activeItem.height * 1.15 ? 'min(460px, 78vw)' : '242px',
+                  height: activeItem.width > activeItem.height * 1.15 ? '290px' : '338px',
+                  filter: isGallery
+                    ? 'drop-shadow(0 22px 34px rgba(18,16,14,0.28))'
+                    : `drop-shadow(0 0 26px ${activeItem.ambientHex}55) drop-shadow(0 24px 44px rgba(0,0,0,0.85))`,
+                }}
+              >
+                <HoloCard
+                  item={activeItem}
+                  theme={theme}
+                  serialLabel={`${String(safeIndex + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
+                  enableTilt
+                  enableGyro
+                  autoPlayLive
+                  useFullRes
+                  showCaption
+                  className="h-full w-full"
+                  onClick={() => onOpenLightbox(safeIndex)}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Lower Stage: Sweeping Curved Gilded Tarot Fan Hand */}
+          <div className="relative -mt-2 flex h-[238px] w-full max-w-[1040px] items-end justify-center overflow-visible">
+            {(() => {
+              // Show up to 13 cards centered around safeIndex so large decks stay ultra-graceful
+              const maxFan = 13
+              const half = Math.floor(maxFan / 2)
+              let start = Math.max(0, safeIndex - half)
+              const end = Math.min(items.length, start + maxFan)
+              start = Math.max(0, end - maxFan)
+              const fanSlice = items.slice(start, end)
+              const fanMid = (fanSlice.length - 1) / 2
+
+              return fanSlice.map((card, localIdx) => {
+                const realIdx = start + localIdx
+                const rel = localIdx - fanMid
+                const isSelected = realIdx === safeIndex
+                const isHov = hoveredTarotIdx === realIdx
+
+                // Graceful tarot arc curvature keeping outer cards cleanly above helper text
+                const spreadStep = fanSlice.length <= 7 ? 76 : fanSlice.length <= 10 ? 64 : 54
+                const tx = rel * spreadStep
+                const arcDrop = rel * rel * (fanSlice.length <= 7 ? 4.4 : 2.15)
+                const rot = rel * (fanSlice.length <= 7 ? 6.4 : 4.2)
+                const liftY = isSelected ? -24 : isHov ? -16 : 0
+                const sc = isSelected ? 1.07 : isHov ? 1.04 : 0.96
+
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onMouseEnter={() => {
+                      setHoveredTarotIdx(realIdx)
+                      vaultAudio.playCardBrush(0.9 + (localIdx / Math.max(1, fanSlice.length)) * 0.22)
+                    }}
+                    onMouseLeave={() =>
+                      setHoveredTarotIdx((curr) => (curr === realIdx ? null : curr))
+                    }
+                    onClick={() => {
+                      if (isSelected) {
+                        onOpenLightbox(realIdx)
+                      } else {
+                        vaultAudio.playCrateFlip()
+                        onChangeActiveIndex(realIdx)
+                      }
+                    }}
+                    title={isSelected ? `再次点击放大：${card.title}` : `抽起：${card.title}`}
+                    style={{
+                      left: '50%',
+                      bottom: '44px',
+                      width: '118px',
+                      height: '158px',
+                      zIndex: isSelected ? 30 : isHov ? 25 : 10 + Math.round(10 - Math.abs(rel)),
+                      transform: `translate3d(calc(-50% + ${tx}px), ${arcDrop + liftY}px, 0) rotate(${rot}deg) scale(${sc})`,
+                      transition:
+                        'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 300ms ease, border-color 300ms ease',
+                      boxShadow: isSelected
+                        ? isGallery
+                          ? '0 18px 34px rgba(18,16,14,0.34)'
+                          : `0 18px 36px rgba(0,0,0,0.88), 0 0 18px ${card.ambientHex}77`
+                        : '0 12px 24px rgba(0,0,0,0.62)',
+                    }}
+                    className={`absolute overflow-hidden rounded-[12px] border-[1.5px] focus:outline-none ${
+                      isSelected
+                        ? isGallery
+                          ? 'border-[#141312] bg-[#141312]'
+                          : 'border-[#F0D6A0] bg-[#1A1510]'
+                        : isGallery
+                          ? 'border-[#1C1916]/65 bg-[#1C1916]'
+                          : 'border-[#DFBD82]/55 bg-[#18130F]'
+                    }`}
+                  >
+                    <img
+                      src={card.thumbUrl}
+                      alt={card.title}
+                      loading="lazy"
+                      draggable={false}
+                      className="h-full w-full object-cover"
+                    />
+                    <div
+                      className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/82 via-black/32 to-transparent px-2 pt-5 pb-1.5 transition-opacity ${
+                        isSelected || isHov ? 'opacity-100' : 'opacity-0'
+                      }`}
+                    >
+                      <span className="font-editorial block truncate text-[11px] font-medium text-[#F8F3EA]">
+                        {card.title}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })
+            })()}
+          </div>
+
+          <p className={`font-mono-tech mt-3 text-[10px] tracking-[0.14em] uppercase ${muted}`}>
+            滚轮 / 点击下方星阵扇面抽牌 · 点击上方星轮主卡进入典藏灯箱
+          </p>
         </div>
       ) : (
         /* -------------------------------------------------------------------

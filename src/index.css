@@ -263,6 +263,43 @@ body,
   will-change: transform;
 }
 
+/* Slow Counter-Rotating Celestial Astrolabe Rings */
+@keyframes astrolabe-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes astrolabe-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.astrolabe-spin-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: astrolabe-cw 56s linear infinite;
+}
+
+.astrolabe-spin-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: astrolabe-ccw 38s linear infinite;
+}
+
+.astrolabe-spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: astrolabe-cw 84s linear infinite;
+}
+
 /* Custom sleek thin scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

@@ -7,6 +7,7 @@ import { CreateDeckModal } from './components/CreateDeckModal'
 import { CuratorModal } from './components/CuratorModal'
 import { ExhibitionOverlay } from './components/ExhibitionOverlay'
 import { Icon } from './components/Icons'
+import { OrbitRingGallery } from './components/OrbitRingGallery'
 import { VaultShelf, type ShelfFilter } from './components/VaultShelf'
 import { SEED_DECKS } from './data/seedCatalog'
 import {
@@ -79,7 +80,7 @@ export default function App() {
     deckId: string
     itemIndex: number
   } | null>(null)
-  const [homeMode, setHomeMode] = useState<'shelf' | 'constellation'>('shelf')
+  const [homeMode, setHomeMode] = useState<'shelf' | 'ring' | 'constellation'>('shelf')
   const [shelfFilter, setShelfFilter] = useState<ShelfFilter>('all')
   const [selectedColorHex, setSelectedColorHex] = useState<string | null>(null)
   const [shelfAmbientHex, setShelfAmbientHex] = useState<string | null>(null)
@@ -787,37 +788,46 @@ export default function App() {
             {allDecks.length} 盒 · {totalItemsCount} 张
           </span>
 
-          {/* Home Panorama Toggle: Physical Shelf <-> 360° Color Constellation Map */}
+          {/* Home 3-Way Panorama Switcher: Shelf <-> 3D Ring Wall <-> Color Constellation */}
           {!openDeck && (
-            <button
-              type="button"
-              onClick={() => {
-                vaultAudio.playCardBrush(1.06)
-                setSelectedColorHex(null)
-                setHomeMode((m) => (m === 'shelf' ? 'constellation' : 'shelf'))
-                window.scrollTo({ top: 0, behavior: 'instant' })
-              }}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] backdrop-blur-md transition ${
-                homeMode === 'constellation'
-                  ? isGallery
-                    ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
-                    : 'border-[#DFBD82]/60 bg-[#DFBD82]/18 text-[#EBD09F] font-medium'
-                  : isGallery
-                    ? 'border-[#141312]/16 bg-white/90 text-[#141312] hover:bg-white'
-                    : 'border-[#E6C792]/18 bg-[#18130F]/80 text-[#F3ECE1] hover:border-[#D4AF72]/45'
+            <div
+              className={`flex items-center rounded-full border p-0.5 backdrop-blur-md ${
+                isGallery
+                  ? 'border-[#141312]/16 bg-white/92 text-[#141312]'
+                  : 'border-[#E6C792]/18 bg-[#18130F]/84 text-[#F3ECE1]'
               }`}
-              title="切换实体抽拉书架 / 全馆 360° 色相星图全景"
             >
-              <Icon size={13}>
-                <circle cx="12" cy="12" r="9" />
-                <circle cx="12" cy="12" r="3" />
-                <line x1="12" y1="3" x2="12" y2="5.5" />
-                <line x1="12" y1="18.5" x2="12" y2="21" />
-                <line x1="3" y1="12" x2="5.5" y2="12" />
-                <line x1="18.5" y1="12" x2="21" y2="12" />
-              </Icon>
-              <span>{homeMode === 'constellation' ? '实体书架' : '色相星图'}</span>
-            </button>
+              {(
+                [
+                  { id: 'shelf', label: '书架' },
+                  { id: 'ring', label: '3D 环幕' },
+                  { id: 'constellation', label: '色相星图' },
+                ] as const
+              ).map((tab) => {
+                const active = homeMode === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      vaultAudio.playCardBrush(1.04)
+                      setSelectedColorHex(null)
+                      setHomeMode(tab.id)
+                      window.scrollTo({ top: 0, behavior: 'instant' })
+                    }}
+                    className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] transition ${
+                      active
+                        ? isGallery
+                          ? 'bg-[#141312] text-[#F9F8F4] font-medium'
+                          : 'bg-[#DFBD82] text-[#14100C] font-medium'
+                        : 'opacity-72 hover:opacity-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
           )}
 
           {/* Fullscreen Exhibition / Photo Frame Mode */}
@@ -1001,6 +1011,17 @@ export default function App() {
             onReorderItem={handleReorderItem}
             onNudgeItem={handleNudgeItem}
             onMoveItemToDeck={(item, targetId) => void handleMoveItemToDeck(item, targetId)}
+          />
+        ) : homeMode === 'ring' ? (
+          <OrbitRingGallery
+            decks={allDecks}
+            theme={theme}
+            onHoverAmbient={setShelfAmbientHex}
+            onOpenDirectCard={handleOpenDirectCard}
+            onBackToShelf={() => {
+              setHomeMode('shelf')
+              window.scrollTo({ top: 0, behavior: 'instant' })
+            }}
           />
         ) : homeMode === 'constellation' ? (
           <ColorConstellationView
