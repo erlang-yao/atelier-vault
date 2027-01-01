@@ -895,22 +895,20 @@ export function CrateTray({
                     : `drop-shadow(0 0 34px ${activeItem.ambientHex}88) drop-shadow(0 0 16px rgba(255,232,165,0.45)) drop-shadow(0 24px 44px rgba(0,0,0,0.88))`,
                 }}
               >
-                {/* Animated Rainbow-Gold Prismatic Frame */}
-                <div className="tarot-prismatic-border relative h-full w-full">
-                  <div className="tarot-glint-layer relative h-full w-full overflow-hidden rounded-[18px]">
-                    <HoloCard
-                      item={activeItem}
-                      theme={theme}
-                      serialLabel={`${String(safeIndex + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
-                      enableTilt
-                      enableGyro
-                      autoPlayLive
-                      useFullRes
-                      showCaption
-                      className="h-full w-full"
-                      onClick={() => onOpenLightbox(safeIndex)}
-                    />
-                  </div>
+                {/* Clean Borderless Hero Card (no thick rainbow outer frame) */}
+                <div className="tarot-glint-layer relative h-full w-full overflow-hidden rounded-[18px]">
+                  <HoloCard
+                    item={activeItem}
+                    theme={theme}
+                    serialLabel={`${String(safeIndex + 1).padStart(2, '0')} / ${String(items.length).padStart(2, '0')}`}
+                    enableTilt
+                    enableGyro
+                    autoPlayLive
+                    useFullRes
+                    showCaption
+                    className="h-full w-full"
+                    onClick={() => onOpenLightbox(safeIndex)}
+                  />
                 </div>
 
                 {/* 4 Crisp Twinkling Diamond Starburst Glints on Card Corners */}

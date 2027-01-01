@@ -124,14 +124,12 @@ export function BlindBoxOverlay({
                 : 'translate3d(0, 30px, -120px) scale(0.65) rotateY(160deg)',
             opacity: stage === 'reveal' ? 1 : 0,
             transition: 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease',
-            boxShadow: `0 0 42px ${winner.ambientHex}88, 0 28px 64px rgba(0,0,0,0.75)`,
+            boxShadow: `0 0 38px ${winner.ambientHex}72, 0 28px 64px rgba(0,0,0,0.75)`,
           }}
-          className="tarot-prismatic-border relative z-30 h-[316px] w-[234px]"
+          className="tarot-glint-layer relative z-30 h-[316px] w-[234px] overflow-hidden rounded-[18px] bg-[#14100C]"
         >
-          <div className="tarot-glint-layer relative h-full w-full overflow-hidden rounded-[17px] bg-[#14100C]">
-            <img src={winner.thumbUrl} alt={winner.title} className="h-full w-full object-cover" />
-            <div className="holo-foil-sheen" style={{ opacity: 0.85 }} />
-          </div>
+          <img src={winner.thumbUrl} alt={winner.title} className="h-full w-full object-cover" />
+          <div className="holo-foil-sheen" style={{ opacity: 0.72 }} />
         </div>
       </div>
 

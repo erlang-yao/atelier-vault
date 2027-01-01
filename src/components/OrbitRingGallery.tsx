@@ -274,19 +274,18 @@ export function OrbitRingGallery({
       }
     })
 
-    // 9 Persistent Ambient Orbiting Comet Streamers (3 per counter-rotating tier — keeps 3D ring blazing!)
-    const orbitStreamers: OrbitStreamer[] = Array.from({ length: 9 }, (_, i) => {
-      const tierIdx = i % 3 // 0 top (CW), 1 mid (CCW), 2 bot (CW)
-      const tierYOffset = isMultiTier ? [-165, 0, 165][tierIdx] : [-70, 0, 70][tierIdx]
+    // 3 Sleek Persistent Ambient Orbiting Comet Streamers (strictly 1 per counter-rotating tier — NEVER stacks white!)
+    const orbitStreamers: OrbitStreamer[] = Array.from({ length: 3 }, (_, tierIdx) => {
+      const tierYOffset = isMultiTier ? [-182, 0, 182][tierIdx] : [-82, 0, 82][tierIdx]
       const dir = tierIdx === 1 ? -1 : 1
       return {
         tierY: cy + tierYOffset,
-        radiusX: Math.min(cw * 0.45, 520) + (tierIdx === 1 ? 26 : -14),
-        radiusY: Math.min(ch * 0.14, 78),
-        angle: ((i / 9) * Math.PI * 2) + tierIdx * 0.8,
-        speed: dir * (0.017 + (i % 3) * 0.004),
-        color: entries[i % entries.length]?.item.ambientHex || prismColors[i % prismColors.length],
-        secondaryColor: prismColors[(i + 2) % prismColors.length],
+        radiusX: Math.min(cw * 0.44, 510) + (tierIdx === 1 ? 24 : -10),
+        radiusY: Math.min(ch * 0.13, 72),
+        angle: tierIdx * ((Math.PI * 2) / 3),
+        speed: dir * (0.015 + tierIdx * 0.002),
+        color: entries[tierIdx * 2]?.item.ambientHex || prismColors[tierIdx % prismColors.length],
+        secondaryColor: prismColors[(tierIdx + 2) % prismColors.length],
         trail: [],
       }
     })
@@ -314,90 +313,92 @@ export function OrbitRingGallery({
     ) => {
       if (pts.length < 2 || masterFade <= 0.01) return
       ctx.lineCap = 'round'
+      // Use source-over so ribbons keep crisp saturated colors and NEVER clip into solid white rings!
+      const prevOp = ctx.globalCompositeOperation
+      ctx.globalCompositeOperation = 'source-over'
       for (let i = 1; i < pts.length; i++) {
         const p0 = pts[i - 1]
         const p1 = pts[i]
         const frac = i / pts.length
         const s = frac * frac * masterFade
-        if (s <= 0.012) continue
+        if (s <= 0.015) continue
 
-        // Layer 1: Huge Soft Neon Plasma Halo
+        // Layer 1: Soft Tapered Color Halo
         ctx.strokeStyle = colA
-        ctx.globalAlpha = s * (isGallery ? 0.2 : 0.34)
-        ctx.lineWidth = (6 + frac * 22) * widthScale
+        ctx.globalAlpha = s * (isGallery ? 0.18 : 0.24)
+        ctx.lineWidth = (2.2 + frac * 6.5) * widthScale
         ctx.beginPath()
         ctx.moveTo(p0.x, p0.y)
         ctx.lineTo(p1.x, p1.y)
         ctx.stroke()
 
-        // Layer 2: Vivid Chromatic Rainbow Body
-        ctx.strokeStyle = frac > 0.58 ? colB : colA
-        ctx.globalAlpha = s * (isGallery ? 0.56 : 0.9)
-        ctx.lineWidth = (2 + frac * 8) * widthScale
+        // Layer 2: Crisp Saturated Chromatic Silk Ribbon
+        ctx.strokeStyle = frac > 0.56 ? colB : colA
+        ctx.globalAlpha = s * (isGallery ? 0.52 : 0.72)
+        ctx.lineWidth = (1.0 + frac * 2.8) * widthScale
         ctx.beginPath()
         ctx.moveTo(p0.x, p0.y)
         ctx.lineTo(p1.x, p1.y)
         ctx.stroke()
 
-        // Layer 3: Blazing Incandescent White-Gold Core
-        ctx.strokeStyle = '#FFFDF5'
-        ctx.globalAlpha = s * (isGallery ? 0.52 : 1)
-        ctx.lineWidth = (0.9 + frac * 2.8) * widthScale
+        // Layer 3: Fine Luminous Hairline Core
+        ctx.strokeStyle = '#FFFBEF'
+        ctx.globalAlpha = s * (isGallery ? 0.42 : 0.62)
+        ctx.lineWidth = (0.45 + frac * 1.15) * widthScale
         ctx.beginPath()
         ctx.moveTo(p0.x, p0.y)
         ctx.lineTo(p1.x, p1.y)
         ctx.stroke()
       }
+      ctx.globalCompositeOperation = prevOp
     }
 
     const drawFrame = (now: number) => {
       const elapsed = now - t0
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, cw, ch)
-      ctx.globalCompositeOperation = isGallery ? 'source-over' : 'lighter'
+      ctx.globalCompositeOperation = 'source-over'
 
-      // 1. Blazing Bottom Slipcase Vortex Portal + Upward Light Pillar (0..1750ms)
-      if (elapsed < 1780) {
-        const portalFade = Math.max(0, 1 - elapsed / 1780)
-        const pulse = 0.88 + 0.14 * Math.sin(elapsed * 0.022)
+      // 1. Subtle Glowing Bottom Slipcase Launch Portal (0..1350ms)
+      if (elapsed < 1380) {
+        const portalFade = Math.max(0, 1 - elapsed / 1380)
+        const pulse = 0.9 + 0.1 * Math.sin(elapsed * 0.02)
 
-        // Vertical fountain eruption beam from center slipcase
-        const beamGrad = ctx.createLinearGradient(cx - 190, ch, cx + 190, ch)
+        const beamGrad = ctx.createLinearGradient(cx - 140, ch, cx + 140, ch)
         beamGrad.addColorStop(0, 'rgba(0,0,0,0)')
-        beamGrad.addColorStop(0.3, `rgba(92, 240, 255, ${(portalFade * 0.28).toFixed(3)})`)
-        beamGrad.addColorStop(0.5, `rgba(255, 246, 205, ${(portalFade * 0.45).toFixed(3)})`)
-        beamGrad.addColorStop(0.7, `rgba(216, 136, 255, ${(portalFade * 0.28).toFixed(3)})`)
+        beamGrad.addColorStop(0.32, `rgba(92, 232, 255, ${(portalFade * 0.16).toFixed(3)})`)
+        beamGrad.addColorStop(0.5, `rgba(255, 240, 198, ${(portalFade * 0.24).toFixed(3)})`)
+        beamGrad.addColorStop(0.68, `rgba(208, 132, 255, ${(portalFade * 0.16).toFixed(3)})`)
         beamGrad.addColorStop(1, 'rgba(0,0,0,0)')
         ctx.fillStyle = beamGrad
-        ctx.fillRect(cx - 190, ch * 0.12, 380, ch * 0.88)
+        ctx.fillRect(cx - 140, ch * 0.22, 280, ch * 0.78)
 
         for (const orig of origins) {
-          const g = ctx.createRadialGradient(orig.x, orig.y, 4, orig.x, orig.y, 210 * pulse)
-          g.addColorStop(0, `rgba(255, 252, 232, ${(portalFade * 0.92).toFixed(3)})`)
-          g.addColorStop(0.3, `rgba(96, 238, 255, ${(portalFade * 0.56).toFixed(3)})`)
-          g.addColorStop(0.62, `rgba(216, 130, 255, ${(portalFade * 0.3).toFixed(3)})`)
+          const g = ctx.createRadialGradient(orig.x, orig.y, 4, orig.x, orig.y, 135 * pulse)
+          g.addColorStop(0, `rgba(255, 248, 224, ${(portalFade * 0.48).toFixed(3)})`)
+          g.addColorStop(0.4, `rgba(96, 224, 255, ${(portalFade * 0.26).toFixed(3)})`)
           g.addColorStop(1, 'rgba(0,0,0,0)')
           ctx.fillStyle = g
           ctx.beginPath()
-          ctx.arc(orig.x, orig.y, 215, 0, Math.PI * 2)
+          ctx.arc(orig.x, orig.y, 140, 0, Math.PI * 2)
           ctx.fill()
         }
 
-        // Expanding twin golden/cyan launch portal rings
+        // Twin elliptical launch seal rings
         for (let rIdx = 0; rIdx < 2; rIdx++) {
-          const p = Math.min(1, Math.max(0, (elapsed - rIdx * 180) / 1050))
-          const sealR = 55 + easeOutExpo(p) * 240
+          const p = Math.min(1, Math.max(0, (elapsed - rIdx * 160) / 920))
+          const sealR = 45 + easeOutExpo(p) * 190
           ctx.strokeStyle = rIdx === 0 ? '#FFE79E' : '#66F0FF'
-          ctx.globalAlpha = portalFade * (1 - p * 0.45) * (isGallery ? 0.55 : 0.92)
-          ctx.lineWidth = 3.2 - rIdx * 0.8
+          ctx.globalAlpha = portalFade * (1 - p * 0.45) * (isGallery ? 0.4 : 0.62)
+          ctx.lineWidth = 2.0 - rIdx * 0.5
           ctx.beginPath()
-          ctx.ellipse(cx, ch * 0.93, sealR, sealR * 0.25, 0, 0, Math.PI * 2)
+          ctx.ellipse(cx, ch * 0.93, sealR, sealR * 0.24, 0, 0, Math.PI * 2)
           ctx.stroke()
         }
       }
 
-      // 2. Massive Helical 360°-Wrapping Launch Comet Ribbons (0..2900ms)
-      if (elapsed < 3100) {
+      // 2. Crisp Helical 360°-Wrapping Launch Comet Ribbons (0..2600ms)
+      if (elapsed < 2700) {
         for (const c of comets) {
           const localT = (elapsed - c.delay) / c.duration
           if (localT < 0) continue
@@ -406,7 +407,6 @@ export function OrbitRingGallery({
           const easedPos = easeOutExpo(clamped)
           const easedSpin = easeInOutCubic(clamped)
 
-          // Helical 3D spiral: sweeps around full cylinder circumference while rising to target tier!
           const curAngle = c.endAngle - (1 - easedSpin) * Math.PI * 2 * c.spiralTurns * c.spiralDir
           const curRadius = easedPos * c.endRadiusX
           const baseY = c.originY + (c.endY - c.originY) * easedPos
@@ -415,36 +415,35 @@ export function OrbitRingGallery({
 
           if (localT <= 1.02) {
             c.trail.push({ x, y })
-            if (c.trail.length > 42) c.trail.shift()
+            if (c.trail.length > 26) c.trail.shift()
 
-            // Dense sparkling stardust wake shedding off every streaking comet!
-            if (localT > 0.04 && localT < 0.94 && Math.random() < 0.62 && wakeSparks.length < 520) {
+            if (localT > 0.06 && localT < 0.92 && Math.random() < 0.28 && wakeSparks.length < 240) {
               wakeSparks.push({
-                x: x + (Math.random() - 0.5) * 14,
-                y: y + (Math.random() - 0.5) * 14,
-                vx: (Math.random() - 0.5) * 2.1,
-                vy: (Math.random() - 0.5) * 2.1 - 0.45,
+                x: x + (Math.random() - 0.5) * 10,
+                y: y + (Math.random() - 0.5) * 10,
+                vx: (Math.random() - 0.5) * 1.6,
+                vy: (Math.random() - 0.5) * 1.6 - 0.35,
                 life: 0,
-                maxLife: 28 + Math.random() * 32,
-                size: 1.6 + Math.random() * 3.8,
+                maxLife: 22 + Math.random() * 24,
+                size: 1.4 + Math.random() * 2.8,
                 color: Math.random() < 0.45 ? c.color : c.secondaryColor,
-                isStar: Math.random() < 0.45,
+                isStar: Math.random() < 0.42,
               })
             }
           } else {
             if (!c.landed) {
               c.landed = true
-              for (let k = 0; k < 6; k++) {
-                const ang = (k / 6) * Math.PI * 2 + Math.random() * 0.5
+              for (let k = 0; k < 3; k++) {
+                const ang = (k / 3) * Math.PI * 2 + Math.random() * 0.8
                 wakeSparks.push({
                   x,
                   y,
-                  vx: Math.cos(ang) * (2.2 + Math.random() * 3.2),
-                  vy: Math.sin(ang) * (2.2 + Math.random() * 3.2),
+                  vx: Math.cos(ang) * (1.8 + Math.random() * 2.2),
+                  vy: Math.sin(ang) * (1.8 + Math.random() * 2.2),
                   life: 0,
-                  maxLife: 26 + Math.random() * 18,
-                  size: 3.0 + Math.random() * 3.4,
-                  color: k % 2 === 0 ? '#FFF9E2' : c.color,
+                  maxLife: 20 + Math.random() * 14,
+                  size: 2.2 + Math.random() * 2.2,
+                  color: k % 2 === 0 ? '#FFF7D8' : c.color,
                   isStar: true,
                 })
               }
@@ -455,21 +454,21 @@ export function OrbitRingGallery({
             }
           }
 
-          const tailFade = localT > 1 ? Math.max(0, 1 - (localT - 1) * 1.9) : 1
-          renderTripleRibbon(c.trail, c.color, c.secondaryColor, tailFade, 1)
+          const tailFade = localT > 1 ? Math.max(0, 1 - (localT - 1) * 2.4) : 1
+          renderTripleRibbon(c.trail, c.color, c.secondaryColor, tailFade * 0.85, 0.88)
 
-          if (localT <= 1.05 && c.trail.length > 0) {
+          if (localT <= 1.04 && c.trail.length > 0) {
             const head = c.trail[c.trail.length - 1]
             const headAlpha = Math.max(0, 1 - Math.max(0, localT - 0.84) * 5.2)
-            ctx.globalAlpha = headAlpha * (isGallery ? 0.8 : 1)
-            ctx.fillStyle = '#FFFFFF'
-            drawStar(head.x, head.y, 6.2)
+            ctx.globalAlpha = headAlpha * (isGallery ? 0.65 : 0.9)
+            ctx.fillStyle = '#FFFDF5'
+            drawStar(head.x, head.y, 4.2)
           }
         }
       }
 
-      // 3. Persistent Ambient Counter-Rotating Orbit Streamers (keeps 3D cylinder blazing after launch!)
-      const ambientFade = Math.min(1, Math.max(0, (elapsed - 1250) / 900))
+      // 3. 3 Sleek Ambient Counter-Rotating Orbit Streamers (1 per tier, silky & unobtrusive!)
+      const ambientFade = Math.min(1, Math.max(0, (elapsed - 1350) / 850))
       if (ambientFade > 0.01) {
         for (const st of orbitStreamers) {
           if (autoSpinRef.current || Math.abs(velUserRef.current) > 0.01) {
@@ -478,33 +477,32 @@ export function OrbitRingGallery({
           const sx = cx + Math.sin(st.angle) * st.radiusX
           const sy = st.tierY - Math.cos(st.angle) * st.radiusY
           st.trail.push({ x: sx, y: sy })
-          if (st.trail.length > 34) st.trail.shift()
+          if (st.trail.length > 22) st.trail.shift()
 
-          // Subtle front/back depth dimming as streamer orbits behind the cylinder
-          const depthFactor = 0.45 + 0.55 * (0.5 + 0.5 * Math.cos(st.angle))
+          const depthFactor = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(st.angle))
           renderTripleRibbon(
             st.trail,
             st.color,
             st.secondaryColor,
-            ambientFade * depthFactor * (isGallery ? 0.48 : 0.72),
-            0.72,
+            ambientFade * depthFactor * (isGallery ? 0.42 : 0.58),
+            0.7,
           )
-          if (st.trail.length > 0 && Math.random() < 0.22 && wakeSparks.length < 420) {
+          if (st.trail.length > 0 && Math.random() < 0.14 && wakeSparks.length < 220) {
             wakeSparks.push({
-              x: sx + (Math.random() - 0.5) * 6,
-              y: sy + (Math.random() - 0.5) * 6,
-              vx: (Math.random() - 0.5) * 0.7,
-              vy: -0.35 - Math.random() * 0.5,
+              x: sx + (Math.random() - 0.5) * 5,
+              y: sy + (Math.random() - 0.5) * 5,
+              vx: (Math.random() - 0.5) * 0.55,
+              vy: -0.25 - Math.random() * 0.4,
               life: 0,
-              maxLife: 24 + Math.random() * 20,
-              size: 1.4 + Math.random() * 2.2,
+              maxLife: 20 + Math.random() * 16,
+              size: 1.2 + Math.random() * 1.8,
               color: st.secondaryColor,
               isStar: true,
             })
           }
-          ctx.globalAlpha = ambientFade * depthFactor * (isGallery ? 0.55 : 0.92)
+          ctx.globalAlpha = ambientFade * depthFactor * (isGallery ? 0.5 : 0.85)
           ctx.fillStyle = '#FFFDF5'
-          drawStar(sx, sy, 4.2)
+          drawStar(sx, sy, 3.2)
         }
       }
 
@@ -521,10 +519,10 @@ export function OrbitRingGallery({
         sp.vx *= 0.955
         sp.vy *= 0.955
         const fade = 1 - sp.life / sp.maxLife
-        ctx.globalAlpha = fade * (isGallery ? 0.65 : 0.98)
+        ctx.globalAlpha = fade * (isGallery ? 0.55 : 0.85)
         ctx.fillStyle = sp.color
         if (sp.isStar) {
-          drawStar(sp.x, sp.y, sp.size * (0.45 + fade * 0.75))
+          drawStar(sp.x, sp.y, sp.size * (0.45 + fade * 0.65))
         } else {
           ctx.beginPath()
           ctx.arc(sp.x, sp.y, sp.size * fade, 0, Math.PI * 2)
@@ -532,20 +530,20 @@ export function OrbitRingGallery({
         }
       }
 
-      // 5. Triple Grand 3D Perspective Shockwave Rings as Wall Completes (1350..2650ms)
-      if (elapsed > 1320 && elapsed < 2680) {
+      // 5. Refined 3D Perspective Shockwave Rings as Wall Completes (1320..2500ms)
+      if (elapsed > 1320 && elapsed < 2520) {
         const waves = [
-          { start: 1320, dur: 1120, color: '#FFE79A', w: 4.0 },
-          { start: 1480, dur: 1080, color: '#5EF2FF', w: 3.2 },
-          { start: 1640, dur: 1000, color: '#D98CFF', w: 2.6 },
+          { start: 1320, dur: 980, color: '#FFE79A', w: 2.2 },
+          { start: 1480, dur: 940, color: '#5EF2FF', w: 1.8 },
+          { start: 1640, dur: 880, color: '#D98CFF', w: 1.4 },
         ]
         for (const wv of waves) {
           if (elapsed < wv.start) continue
           const p = Math.min(1, (elapsed - wv.start) / wv.dur)
-          const r = 60 + easeOutExpo(p) * Math.max(cw, ch) * 0.54
-          ctx.globalAlpha = (1 - p) * (isGallery ? 0.45 : 0.85)
+          const r = 60 + easeOutExpo(p) * Math.max(cw, ch) * 0.48
+          ctx.globalAlpha = (1 - p) * (isGallery ? 0.35 : 0.52)
           ctx.strokeStyle = wv.color
-          ctx.lineWidth = wv.w * (1 - p) + 0.6
+          ctx.lineWidth = wv.w * (1 - p) + 0.4
           ctx.beginPath()
           ctx.ellipse(cx, cy, r, r * 0.34, 0, 0, Math.PI * 2)
           ctx.stroke()
@@ -817,16 +815,16 @@ export function OrbitRingGallery({
           }}
         />
 
-        {/* 60fps Canvas Colored Comet-Trail Fly-Out Layer */}
+        {/* 60fps Canvas Colored Comet-Trail Layer (placed behind cards so photos stay crystal clear!) */}
         <canvas
           ref={trailCanvasRef}
-          className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full"
         />
 
         {/* Tilted 3D World Holding 3 Independent Counter-Rotating Tiers */}
         <div
           ref={worldRef}
-          className="absolute top-1/2 left-1/2 h-0 w-0"
+          className="absolute top-1/2 left-1/2 z-10 h-0 w-0"
           style={{
             transformStyle: 'preserve-3d',
             transform: `translate3d(0, 0, ${baseCameraZ}px) rotateX(-4deg)`,
