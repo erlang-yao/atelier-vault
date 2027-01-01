@@ -235,13 +235,13 @@ export function ColorConstellationView({
     return segs
   }, [nodes, spotlightDeckId])
 
-  // Auto-fit initial zoom to container height so all 7 hue labels (including 绯红 0° at top) fit cleanly inside the frame
+  // Auto-fit initial zoom to container bounds so all 7 hue labels fit cleanly on both desktop and 390px mobile
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
     const rect = el.getBoundingClientRect()
     const minDim = Math.min(rect.width, rect.height)
-    const ideal = Math.max(0.46, Math.min(0.84, Number(((minDim - 36) / ((WORLD_RADIUS + 68) * 2)).toFixed(2))))
+    const ideal = Math.max(0.26, Math.min(0.84, Number(((minDim - 24) / ((WORLD_RADIUS + 76) * 2)).toFixed(2))))
     setFitZoom(ideal)
     setZoom(ideal)
   }, [])
@@ -253,7 +253,7 @@ export function ColorConstellationView({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const factor = e.deltaY < 0 ? 1.1 : 0.91
-      setZoom((z) => Math.max(0.42, Math.min(2.5, Number((z * factor).toFixed(3)))))
+      setZoom((z) => Math.max(0.26, Math.min(2.5, Number((z * factor).toFixed(3)))))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -313,24 +313,24 @@ export function ColorConstellationView({
   const muted = isGallery ? 'text-[#2B2825]/60' : 'text-[#E7DAC6]/60'
 
   return (
-    <section className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 pt-3 pb-10 sm:px-10">
+    <section className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 pt-3 pb-8 sm:px-10 sm:pb-10">
       {/* Header Row: Title + Deck Spotlight Filter Chips */}
-      <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
+      <div className="mb-3 flex flex-col justify-between gap-2.5 sm:mb-4 sm:gap-3 lg:flex-row lg:items-end">
         <div>
           <p className={`font-mono-tech text-[10.5px] tracking-[0.2em] uppercase ${muted}`}>
             360° CHROMATIC CONSTELLATION · 全馆色相星图（{nodes.length} 颗藏品星点）
           </p>
-          <h2 className={`font-editorial mt-1 text-[24px] font-medium tracking-[0.06em] sm:text-[28px] ${ink}`}>
+          <h2 className={`font-editorial mt-1 text-[22px] font-medium tracking-[0.06em] sm:text-[28px] ${ink}`}>
             按色相与饱和度铺开整座藏馆
           </h2>
         </div>
 
         {/* Deck Spotlight Chips */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           <button
             type="button"
             onClick={() => setSpotlightDeckId(null)}
-            className={`rounded-full border px-3 py-1 text-[11.5px] transition ${
+            className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] transition ${
               spotlightDeckId === null
                 ? isGallery
                   ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
@@ -349,7 +349,7 @@ export function ColorConstellationView({
                 key={d.id}
                 type="button"
                 onClick={() => setSpotlightDeckId(active ? null : d.id)}
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] transition ${
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] transition ${
                   active
                     ? isGallery
                       ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
@@ -377,7 +377,7 @@ export function ColorConstellationView({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative h-[68vh] min-h-[540px] w-full overflow-hidden rounded-[24px] border select-none touch-none ${
+        className={`relative h-[60vh] min-h-[420px] w-full overflow-hidden rounded-[24px] border select-none touch-none sm:h-[68vh] sm:min-h-[540px] ${
           isPanning ? 'cursor-grabbing' : 'cursor-grab'
         } ${
           isGallery
@@ -543,7 +543,8 @@ export function ColorConstellationView({
                 <img
                   src={node.item.thumbUrl}
                   alt={node.item.title}
-                  loading="lazy"
+                  loading="eager"
+                  decoding="async"
                   draggable={false}
                   className="h-full w-full object-cover"
                 />
@@ -600,7 +601,7 @@ export function ColorConstellationView({
             </div>
           ) : (
             <div
-              className={`rounded-full border px-3.5 py-1.5 text-[11.5px] backdrop-blur-md ${
+              className={`hidden rounded-full border px-3.5 py-1.5 text-[11.5px] backdrop-blur-md sm:block ${
                 isGallery
                   ? 'border-[#141312]/14 bg-white/88 text-[#141312]/72'
                   : 'border-white/12 bg-black/55 text-[#E7DAC6]/72'
@@ -611,10 +612,10 @@ export function ColorConstellationView({
           )}
         </div>
 
-        {/* Bottom-Right Zoom & Reset Controls */}
+        {/* Bottom-Right Zoom & Reset Controls (centered cleanly on mobile) */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className={`absolute right-5 bottom-5 z-30 flex items-center gap-1 rounded-full border p-1 backdrop-blur-xl ${
+          className={`absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border p-1 backdrop-blur-xl sm:right-5 sm:bottom-5 sm:left-auto sm:translate-x-0 ${
             isGallery
               ? 'border-[#141312]/16 bg-white/92 text-[#141312] shadow-md'
               : 'border-[#E6C792]/18 bg-[#18130F]/90 text-[#F6F0E6] shadow-xl'
@@ -622,7 +623,7 @@ export function ColorConstellationView({
         >
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.42, Number((z * 0.85).toFixed(2))))}
+            onClick={() => setZoom((z) => Math.max(0.26, Number((z * 0.85).toFixed(2))))}
             aria-label="缩小星图"
             title="缩小"
             className="rounded-full p-2 transition hover:bg-current/10"

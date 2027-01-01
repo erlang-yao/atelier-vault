@@ -414,7 +414,7 @@ export function VaultShelf({
                     <img
                       src={item.thumbUrl}
                       alt={item.title}
-                      loading="lazy"
+                      loading="eager" decoding="async"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/86 via-black/42 to-transparent px-3 pt-10 pb-3 text-[#F8F3EA]">
@@ -923,7 +923,7 @@ export function VaultShelf({
                                   <img
                                     src={card.thumbUrl}
                                     alt={card.title}
-                                    loading="lazy"
+                                    loading="eager" decoding="async"
                                     draggable={false}
                                     className="h-full w-full object-cover"
                                   />

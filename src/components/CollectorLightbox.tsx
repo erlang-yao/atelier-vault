@@ -277,12 +277,12 @@ export function CollectorLightbox({
     >
       {/* Top Bar */}
       <div
-        className={`flex w-full max-w-[1160px] items-center justify-between ${
+        className={`flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-2 ${
           isGallery ? 'text-[#141312]' : 'text-[#F3ECE1]'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 whitespace-nowrap sm:gap-3">
           <span
             className="font-mono-tech text-[11px] font-semibold tracking-[0.16em]"
             style={{ color: deck.accent }}
@@ -290,12 +290,12 @@ export function CollectorLightbox({
             {serialText}
           </span>
           <span className="opacity-30">·</span>
-          <span className="font-editorial text-[16px] font-medium tracking-[0.05em]">
+          <span className="font-editorial text-[15px] font-medium tracking-[0.05em] sm:text-[16px]">
             {deck.titleZh}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* Mobile Gyroscope Permission / Recenter Control (shown on touch devices or when live gyro is active) */}
           {((isTouchDevice && (gyroStatus === 'prompt' || gyroStatus === 'active')) || gyroSignalReceived) && (
             <button
@@ -349,7 +349,7 @@ export function CollectorLightbox({
           <button
             type="button"
             onClick={onStartExhibition}
-            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] transition sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[12px] ${
               isGallery
                 ? 'border-[#141312]/16 bg-white/90 hover:bg-white'
                 : 'border-white/14 bg-white/8 hover:bg-white/14'
@@ -361,13 +361,14 @@ export function CollectorLightbox({
               <line x1="8" y1="21" x2="16" y2="21" />
               <line x1="12" y1="17" x2="12" y2="21" />
             </Icon>
-            <span>展览模式</span>
+            <span className="hidden sm:inline">展览模式</span>
+            <span className="sm:hidden">展览</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
+            className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] transition sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[12px] ${
               isGallery
                 ? 'border-[#141312]/16 bg-white/90 hover:bg-white'
                 : 'border-white/14 bg-white/8 hover:bg-white/14'
@@ -377,7 +378,8 @@ export function CollectorLightbox({
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </Icon>
-            <span>关闭 (Esc)</span>
+            <span className="hidden sm:inline">关闭 (Esc)</span>
+            <span className="sm:hidden">关闭</span>
           </button>
         </div>
       </div>
@@ -393,10 +395,10 @@ export function CollectorLightbox({
           disabled={index <= 0}
           onClick={() => onChangeIndex(index - 1)}
           aria-label="上一张"
-          className={`fixed left-4 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-8 ${
+          className={`fixed left-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:left-8 sm:h-11 sm:w-11 ${
             isGallery
               ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
-              : 'border-white/14 bg-black/48 text-[#F3ECE1]'
+              : 'border-white/16 bg-black/68 text-[#F3ECE1]'
           } ${index <= 0 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
         >
           <Icon size={18}>
@@ -409,10 +411,10 @@ export function CollectorLightbox({
           disabled={index >= items.length - 1}
           onClick={() => onChangeIndex(index + 1)}
           aria-label="下一张"
-          className={`fixed right-4 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-8 ${
+          className={`fixed right-2 top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border backdrop-blur-md transition sm:right-8 sm:h-11 sm:w-11 ${
             isGallery
               ? 'border-[#141312]/16 bg-white/90 text-[#141312] shadow-sm'
-              : 'border-white/14 bg-black/48 text-[#F3ECE1]'
+              : 'border-white/16 bg-black/68 text-[#F3ECE1]'
           } ${index >= items.length - 1 ? 'pointer-events-none opacity-20' : 'hover:scale-105'}`}
         >
           <Icon size={18}>
@@ -703,7 +705,7 @@ export function CollectorLightbox({
 
       {/* Bottom Action Dock */}
       <div
-        className={`relative flex max-w-[96vw] flex-wrap items-center justify-center gap-1.5 rounded-full border px-2.5 py-1.5 backdrop-blur-xl ${
+        className={`relative flex max-w-[96vw] flex-wrap items-center justify-center gap-1 rounded-[22px] border px-2 py-1.5 backdrop-blur-xl sm:gap-1.5 sm:rounded-full sm:px-2.5 ${
           isGallery
             ? 'border-[#141312]/14 bg-white/94 text-[#141312] shadow-lg'
             : 'border-[#E6C792]/18 bg-[#18130F]/88 text-[#F3ECE1] shadow-2xl'

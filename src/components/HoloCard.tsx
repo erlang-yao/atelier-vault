@@ -67,6 +67,10 @@ export function HoloCard({
   const isGallery = theme === 'gallery'
 
   useEffect(() => {
+    setVideoReady(false)
+  }, [item.liveVideoUrl])
+
+  useEffect(() => {
     const vid = videoRef.current
     if (!vid) return
     if (shouldPlayVideo) {
@@ -76,6 +80,7 @@ export function HoloCard({
     } else {
       vid.pause()
       vid.currentTime = 0
+      setVideoReady(false)
     }
   }, [shouldPlayVideo])
 
@@ -204,16 +209,17 @@ export function HoloCard({
           }`}
         />
 
-        {/* Seamless Live Photo Video Overlay */}
+        {/* Seamless Live Photo Video Overlay (only fades in once an actual frame is playing) */}
         {item.liveVideoUrl && (
           <video
             ref={videoRef}
             src={item.liveVideoUrl}
+            poster={item.thumbUrl}
             muted
             loop
             playsInline
             preload={autoPlayLive && !deferLiveOnMobile ? 'auto' : 'metadata'}
-            onCanPlay={() => setVideoReady(true)}
+            onPlaying={() => setVideoReady(true)}
             className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
               shouldPlayVideo && videoReady ? 'opacity-100' : 'opacity-0'
             }`}

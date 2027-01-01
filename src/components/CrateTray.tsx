@@ -726,7 +726,7 @@ export function CrateTray({
                       <img
                         src={it.thumbUrl}
                         alt={it.title}
-                        loading="lazy"
+                        loading="eager" decoding="async"
                         draggable={false}
                         className="h-full w-full object-cover"
                       />
@@ -1013,7 +1013,7 @@ export function CrateTray({
                     <img
                       src={card.thumbUrl}
                       alt={card.title}
-                      loading="lazy"
+                      loading="eager" decoding="async"
                       draggable={false}
                       className="h-full w-full object-cover"
                     />

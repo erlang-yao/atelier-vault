@@ -638,7 +638,8 @@ export function OrbitRingGallery({
           <img
             src={entry.item.thumbUrl}
             alt={entry.item.title}
-            loading="lazy"
+            loading="eager"
+            decoding="async"
             draggable={false}
             className="h-full w-full object-cover"
           />
@@ -675,11 +676,11 @@ export function OrbitRingGallery({
         </div>
 
         {/* Deck Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           <button
             type="button"
             onClick={() => setSelectedDeckId(null)}
-            className={`rounded-full border px-3 py-1 text-[11.5px] transition ${
+            className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-[11.5px] transition ${
               selectedDeckId === null
                 ? isGallery
                   ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
@@ -698,7 +699,7 @@ export function OrbitRingGallery({
                 key={d.id}
                 type="button"
                 onClick={() => setSelectedDeckId(active ? null : d.id)}
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] transition ${
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11.5px] transition ${
                   active
                     ? isGallery
                       ? 'border-[#141312] bg-[#141312] text-[#F9F8F4] font-medium'
@@ -727,7 +728,7 @@ export function OrbitRingGallery({
           handlePointerUp()
           targetPitchXRef.current = -4
         }}
-        className={`relative h-[68vh] min-h-[560px] w-full overflow-hidden rounded-[24px] border select-none touch-none ${
+        className={`relative h-[60vh] min-h-[440px] w-full overflow-hidden rounded-[24px] border select-none touch-none sm:h-[68vh] sm:min-h-[560px] ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         } ${
           isGallery
@@ -862,7 +863,7 @@ export function OrbitRingGallery({
             </div>
           ) : (
             <div
-              className={`rounded-full border px-3.5 py-1.5 text-[11.5px] backdrop-blur-md ${
+              className={`hidden rounded-full border px-3.5 py-1.5 text-[11.5px] backdrop-blur-md sm:block ${
                 isGallery
                   ? 'border-[#141312]/14 bg-white/88 text-[#141312]/72'
                   : 'border-white/12 bg-black/55 text-[#E7DAC6]/72'
@@ -873,10 +874,10 @@ export function OrbitRingGallery({
           )}
         </div>
 
-        {/* Bottom-Right Orbit Controls */}
+        {/* Bottom-Right Orbit Controls (centered cleanly on mobile so zero overlap) */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className={`absolute right-5 bottom-5 z-30 flex items-center gap-1 rounded-full border p-1 backdrop-blur-xl ${
+          className={`absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border p-1 backdrop-blur-xl sm:right-5 sm:bottom-5 sm:left-auto sm:translate-x-0 ${
             isGallery
               ? 'border-[#141312]/16 bg-white/92 text-[#141312] shadow-md'
               : 'border-[#E6C792]/18 bg-[#18130F]/90 text-[#F6F0E6] shadow-xl'
