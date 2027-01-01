@@ -1135,12 +1135,12 @@ export const SEED_DECKS: SeedDeck[] = [
   {
     "id": "prism-portraits",
     "code": "NO.04",
-    "titleZh": "光影人像八张",
+    "titleZh": "光影人像",
     "titleEn": "LIGHT STUDIES",
-    "subtitle": "最早试水发抖音的八张成图，偏爱碎钻、琴房和逆光",
+    "subtitle": "偏爱碎钻、裂镜、琴房和逆光的一组光影人像",
     "accent": "#B48CE8",
     "spineTag": "已集齐",
-    "targetCount": 8,
+    "targetCount": 10,
     "isBuiltIn": true,
     "items": [
       {
@@ -1428,6 +1428,76 @@ export const SEED_DECKS: SeedDeck[] = [
           "steps": 10,
           "cfg": 1.0,
           "prompt": "masterpiece, very aesthetic, a dramatic cinematic close-up portrait of a graceful anime girl with long glossy raven-black hair cascading over a high-neck sheer white Victorian lace collar and dark velvet ribbon, wearing intricate filigree silver-and-garnet drop earrings, turning her head slightly toward the light with luminous amber-gold eyes and calm poised expression, vivid shafts of ruby-red, sapphire, and warm golden sunlight streaming through tall stained-glass cathedral windows behind her, cutting cleanly across her eyes and cheekbones while backlighting fine floating strands of hair in glowing crimson and gold, shimmering dust motes drifting through the colored sunbeams against shadowed Gothic stone arches, richly textured semi-realistic anime painting with dramatic chiaroscuro, luminous jewel-like highlights, and shallow depth of field."
+        },
+        "isBuiltIn": true
+      },
+      {
+        "id": "prism-portraits-09",
+        "deckId": "prism-portraits",
+        "title": "碎镜红羽",
+        "subtitle": "绯红礼裙与巴洛克裂镜",
+        "imageUrl": "./collections/prism-portraits/09_full.webp",
+        "thumbUrl": "./collections/prism-portraits/09_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1664,
+        "height": 1248,
+        "palette": [
+          "#121112",
+          "#32302C",
+          "#524F4B",
+          "#736F6A",
+          "#AA988A"
+        ],
+        "ambientHex": "#AA988A",
+        "defaultNote": "收录于「光影人像」· 碎镜红羽，绯红礼裙与巴洛克裂镜。",
+        "recipe": {
+          "model": "krea2_turbo_bf16.safetensors",
+          "loras": [
+            "Niji动漫风_NIJISIS_V2 (0.45)",
+            "神作美学增强_masterpiecesV51 (0.40)",
+            "光影亮度滑块_LightSlider (0.25)",
+            "万能细节增强_Detailer (0.20)",
+            "白垩光_画师si_wooupp (0.40)",
+            "极光旧梦逆光光影_auroraV1.3 (1.00)"
+          ],
+          "sampler": "exponential/ddim · bong_tangent",
+          "steps": 10,
+          "cfg": 1.0
+        },
+        "isBuiltIn": true
+      },
+      {
+        "id": "prism-portraits-10",
+        "deckId": "prism-portraits",
+        "title": "星钻夜宴",
+        "subtitle": "午夜蓝裙与紫晶星芒",
+        "imageUrl": "./collections/prism-portraits/10_full.webp",
+        "thumbUrl": "./collections/prism-portraits/10_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1184,
+        "height": 1776,
+        "palette": [
+          "#0F1116",
+          "#2A2C34",
+          "#70758D",
+          "#9093AA",
+          "#4F556B"
+        ],
+        "ambientHex": "#70758D",
+        "defaultNote": "收录于「光影人像」· 星钻夜宴，午夜蓝裙与紫晶星芒。",
+        "recipe": {
+          "model": "krea2_turbo_bf16.safetensors",
+          "loras": [
+            "Niji动漫风_NIJISIS_V2 (0.45)",
+            "神作美学增强_masterpiecesV51 (0.40)",
+            "光影亮度滑块_LightSlider (0.25)",
+            "万能细节增强_Detailer (0.20)",
+            "白垩光_画师si_wooupp (0.40)",
+            "极光旧梦逆光光影_auroraV1.3 (1.00)"
+          ],
+          "sampler": "exponential/ddim · bong_tangent",
+          "steps": 10,
+          "cfg": 1.0
         },
         "isBuiltIn": true
       }
@@ -2123,24 +2193,126 @@ export const SEED_DECKS: SeedDeck[] = [
         "isBuiltIn": true
       },
       {
-        "id": "miku-collection-06",
+        "id": "miku-collection-07",
         "deckId": "miku-collection",
-        "title": "碎光棱镜参考稿",
-        "subtitle": "星芒霓虹高光调色参考",
-        "imageUrl": "./collections/miku-collection/06_full.webp",
-        "thumbUrl": "./collections/miku-collection/06_thumb.webp",
+        "title": "星轨零重力",
+        "subtitle": "地球轨道与碎钻棱镜",
+        "imageUrl": "./collections/miku-collection/07_full.webp",
+        "thumbUrl": "./collections/miku-collection/07_thumb.webp",
         "liveVideoUrl": null,
-        "width": 1258,
-        "height": 707,
+        "width": 1664,
+        "height": 1248,
         "palette": [
-          "#F5EEEC",
-          "#81A3AA",
-          "#474B48",
-          "#4B6D72",
-          "#C8D5D9"
+          "#0F1113",
+          "#2B3033",
+          "#324A4F",
+          "#516A70",
+          "#8D8E90"
         ],
-        "ambientHex": "#4B6D72",
-        "defaultNote": "收录于「初音与超跑」· 碎光棱镜参考稿，星芒霓虹高光调色参考。",
+        "ambientHex": "#516A70",
+        "defaultNote": "收录于「初音与超跑」· 星轨零重力，地球轨道与碎钻棱镜。",
+        "recipe": {
+          "model": "krea2_turbo_bf16.safetensors",
+          "loras": [
+            "白垩光_初音御用Rella (0.45)",
+            "白垩光_画师z3zz4 (0.55)",
+            "极光旧梦_auroraV1.3 (0.55)",
+            "霓虹晶体动漫_NeonCrystalArt (0.40)",
+            "万能细节_Detailer (0.35)"
+          ],
+          "sampler": "exponential/ddim · bong_tangent",
+          "steps": 10,
+          "cfg": 1.0
+        },
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-08",
+        "deckId": "miku-collection",
+        "title": "虹晶凝望",
+        "subtitle": "彩光棱镜近景特写",
+        "imageUrl": "./collections/miku-collection/08_full.webp",
+        "thumbUrl": "./collections/miku-collection/08_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1664,
+        "height": 1248,
+        "palette": [
+          "#1A272A",
+          "#334B4F",
+          "#4D696D",
+          "#F6F2F0",
+          "#708C8E"
+        ],
+        "ambientHex": "#708C8E",
+        "defaultNote": "收录于「初音与超跑」· 虹晶凝望，彩光棱镜近景特写。",
+        "recipe": {
+          "model": "krea2_turbo_bf16.safetensors",
+          "loras": [
+            "白垩光_初音御用Rella (0.45)",
+            "白垩光_画师z3zz4 (0.55)",
+            "极光旧梦_auroraV1.3 (0.55)",
+            "霓虹晶体动漫_NeonCrystalArt (0.40)",
+            "万能细节_Detailer (0.35)"
+          ],
+          "sampler": "exponential/ddim · bong_tangent",
+          "steps": 10,
+          "cfg": 1.0
+        },
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-09",
+        "deckId": "miku-collection",
+        "title": "东京雨夜",
+        "subtitle": "天桥透明伞与霓虹虚化",
+        "imageUrl": "./collections/miku-collection/09_full.webp",
+        "thumbUrl": "./collections/miku-collection/09_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1536,
+        "height": 1024,
+        "palette": [
+          "#0C1214",
+          "#18272D",
+          "#314853",
+          "#53748A",
+          "#7191A8"
+        ],
+        "ambientHex": "#7191A8",
+        "defaultNote": "收录于「初音与超跑」· 东京雨夜，天桥透明伞与霓虹虚化。",
+        "recipe": {
+          "model": "krea2_turbo_bf16.safetensors",
+          "loras": [
+            "白垩光_初音御用Rella (0.45)",
+            "白垩光_画师z3zz4 (0.55)",
+            "极光旧梦_auroraV1.3 (0.55)",
+            "霓虹晶体动漫_NeonCrystalArt (0.40)",
+            "万能细节_Detailer (0.35)"
+          ],
+          "sampler": "exponential/ddim · bong_tangent",
+          "steps": 10,
+          "cfg": 1.0
+        },
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-10",
+        "deckId": "miku-collection",
+        "title": "温室蝶语",
+        "subtitle": "玻璃花房与午后浅光",
+        "imageUrl": "./collections/miku-collection/10_full.webp",
+        "thumbUrl": "./collections/miku-collection/10_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1776,
+        "height": 1184,
+        "palette": [
+          "#8E978B",
+          "#AEB4AC",
+          "#758675",
+          "#48584D",
+          "#D0D1CD"
+        ],
+        "ambientHex": "#758675",
+        "defaultNote": "收录于「初音与超跑」· 温室蝶语，玻璃花房与午后浅光。",
         "recipe": {
           "model": "krea2_turbo_bf16.safetensors",
           "loras": [
