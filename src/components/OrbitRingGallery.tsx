@@ -197,13 +197,16 @@ export function OrbitRingGallery({
         }
       })
 
-      // Assign strict one-by-one ascending spiral deal order: bottom ring -> middle ring -> top ring
-      const tierRank: Record<-1 | 0 | 1, number> = { '1': 0, '0': 1, '-1': 2 }
-      const ordered = [...placed].sort(
-        (a, b) => tierRank[a.tier] - tierRank[b.tier] || a.angleDeg - b.angleDeg,
-      )
-      ordered.forEach((entry, seqIdx) => {
-        entry.dealOrder = seqIdx
+      // Assign shuffled random deal order across all 3 tiers (re-shuffled every launch)
+      const orderIndices = Array.from({ length: placed.length }, (_, i) => i)
+      for (let i = orderIndices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        const tmp = orderIndices[i]
+        orderIndices[i] = orderIndices[j]
+        orderIndices[j] = tmp
+      }
+      placed.forEach((entry, idx) => {
+        entry.dealOrder = orderIndices[idx]
       })
 
       return {
@@ -216,7 +219,7 @@ export function OrbitRingGallery({
         cardH: h,
         baseCameraZ: -(r - 120),
       }
-    }, [decks, selectedDeckId])
+    }, [decks, selectedDeckId, launchKey])
 
   useEffect(() => {
     const offset = cameraMode === 'close' ? 160 : cameraMode === 'wide' ? -240 : 0
@@ -251,9 +254,12 @@ export function OrbitRingGallery({
     const ctx = canvas.getContext('2d')
     if (!ctx) return () => window.clearTimeout(settleTimer)
 
-    // Fast crisp single-portal spiral: pure light-bolt flies first, then condenses & flashes into the photo!
-    const portalOrigin = { x: cw * 0.5, y: ch * 0.94 }
-    const origins = [portalOrigin]
+    // Fast lively 3-portal random launch: pure light-bolts crisscross randomly, then flash into photos!
+    const origins = [
+      { x: cw * 0.34, y: ch * 0.93 },
+      { x: cw * 0.5, y: ch * 0.95 },
+      { x: cw * 0.66, y: ch * 0.93 },
+    ]
     const rainbowAccents = ['#FFE499', '#6CF4FF', '#D68CFF', '#FF8CC6', '#72F5BA']
     const dealStepMs = isMultiTier ? 28 : 58
     const flightMs = 420
@@ -270,7 +276,7 @@ export function OrbitRingGallery({
     }> = []
 
     const comets: CometParticle[] = entries.map((entry) => {
-      const origin = portalOrigin
+      const origin = origins[entry.dealOrder % origins.length]
       const rad = (entry.angleDeg * Math.PI) / 180
       const endX = cw * 0.5 + Math.sin(rad) * Math.min(cw * 0.45, 500)
       const endY = ch * 0.5 + entry.yOffset * 0.88 - Math.cos(rad) * 36
