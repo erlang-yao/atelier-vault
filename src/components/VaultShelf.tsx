@@ -15,6 +15,7 @@ const CURATED_COVER_INDICES: Record<string, number[]> = {
   'prism-portraits': [0, 2, 5, 7], // 碎钻星蝶 · 鎏金琴房 · 月下碎星 · 绯红彩窗
   'lora-alchemy': [0, 2, 6, 8], // 白垩厚涂 · 电影逆光 · 破壁实景 · 和纸水彩
   'oil-wallpapers': [0, 1], // 极光雪原 · 云海花丘
+  'miku-collection': [0, 2, 1, 4], // 暗夜超跑 · 虹光超跑 · 薄荷超跑 · 晶体棱镜
 }
 
 function pickRepresentativeCards(
@@ -288,6 +289,7 @@ export function VaultShelf({
                           const count = previews.length
                           const isThisHovered = activeFanIdx === fanIdx
                           const isLand = card.width > card.height * 1.15
+                          const allLand = previews.every((p) => p.item.width > p.item.height * 1.15)
 
                           // Compute base 1 / 2 / 3 / 4-card fan geometry
                           let baseX = 0
@@ -296,8 +298,8 @@ export function VaultShelf({
                           let baseZ = 10 + fanIdx
 
                           if (count === 4) {
-                            const xs = [-76, -26, 26, 76]
-                            const ys = [10, -2, -2, 10]
+                            const xs = allLand ? [-80, -28, 28, 80] : [-76, -26, 26, 76]
+                            const ys = allLand ? [26, 16, 16, 26] : [10, -2, -2, 10]
                             const rots = [-13, -4.5, 4.5, 13]
                             const zs = [8, 12, 13, 9]
                             baseX = xs[fanIdx]
@@ -306,7 +308,7 @@ export function VaultShelf({
                             baseZ = zs[fanIdx]
                           } else if (count === 3) {
                             const xs = [-54, 0, 54]
-                            const ys = [8, -4, 8]
+                            const ys = allLand ? [24, 14, 24] : [8, -4, 8]
                             const rots = [-11, 0, 11]
                             const zs = [9, 13, 10]
                             baseX = xs[fanIdx]
@@ -332,7 +334,7 @@ export function VaultShelf({
                           let zIdx = baseZ
 
                           if (isThisHovered) {
-                            ty = -56
+                            ty = allLand && count >= 3 ? -34 : -56
                             rot *= 0.2
                             sc = 1.09
                             zIdx = 32
@@ -343,8 +345,8 @@ export function VaultShelf({
                             sc = 0.96
                           }
 
-                          const cardW = isLand && count <= 2 ? 156 : 104
-                          const cardH = isLand && count <= 2 ? 112 : 144
+                          const cardW = isLand && count <= 2 ? 156 : allLand ? 124 : 104
+                          const cardH = isLand && count <= 2 ? 112 : allLand ? 106 : 144
 
                           return (
                             <button

@@ -1164,5 +1164,143 @@ export const SEED_DECKS: SeedDeck[] = [
         "isBuiltIn": true
       }
     ]
+  },
+  {
+    "id": "miku-collection",
+    "code": "DECK 07",
+    "titleZh": "初音未来 · 葱光超跑",
+    "titleEn": "HATSUNE MIKU 01",
+    "subtitle": "超跑张力构图与霓虹碎光棱镜特写",
+    "accent": "#39C5BB",
+    "spineTag": "MIKU 01",
+    "isBuiltIn": true,
+    "items": [
+      {
+        "id": "miku-collection-01",
+        "deckId": "miku-collection",
+        "title": "暗夜超跑",
+        "subtitle": "霓虹雨夜",
+        "imageUrl": "./collections/miku-collection/01_full.webp",
+        "thumbUrl": "./collections/miku-collection/01_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1100,
+        "height": 805,
+        "palette": [
+          "#7D8785",
+          "#345058",
+          "#090D0D",
+          "#2F2D2C",
+          "#C3C3B4"
+        ],
+        "ambientHex": "#345058",
+        "defaultNote": "Krea 2 典藏作品 · 初音未来 · 葱光超跑 · 暗夜超跑 · 霓虹雨夜",
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-02",
+        "deckId": "miku-collection",
+        "title": "薄荷超跑",
+        "subtitle": "浅绿晴空",
+        "imageUrl": "./collections/miku-collection/02_full.webp",
+        "thumbUrl": "./collections/miku-collection/02_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1664,
+        "height": 1248,
+        "palette": [
+          "#E4F0EC",
+          "#779A97",
+          "#A8C6BE",
+          "#5A6362",
+          "#B4DDDD"
+        ],
+        "ambientHex": "#779A97",
+        "defaultNote": "Krea 2 典藏作品 · 初音未来 · 葱光超跑 · 薄荷超跑 · 浅绿晴空",
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-03",
+        "deckId": "miku-collection",
+        "title": "虹光超跑",
+        "subtitle": "白垩流光",
+        "imageUrl": "./collections/miku-collection/03_full.webp",
+        "thumbUrl": "./collections/miku-collection/03_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1664,
+        "height": 1248,
+        "palette": [
+          "#D5D4D5",
+          "#6A919A",
+          "#5C6E6D",
+          "#9CBABF",
+          "#E5EEE9"
+        ],
+        "ambientHex": "#6A919A",
+        "defaultNote": "Krea 2 典藏作品 · 初音未来 · 葱光超跑 · 虹光超跑 · 白垩流光",
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-04",
+        "deckId": "miku-collection",
+        "title": "海岸超跑",
+        "subtitle": "碧波白绿",
+        "imageUrl": "./collections/miku-collection/04_full.webp",
+        "thumbUrl": "./collections/miku-collection/04_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1066,
+        "height": 813,
+        "palette": [
+          "#97BAB8",
+          "#CDCDC2",
+          "#4D5D54",
+          "#E4E7DF",
+          "#6F8D83"
+        ],
+        "ambientHex": "#6F8D83",
+        "defaultNote": "Krea 2 典藏作品 · 初音未来 · 葱光超跑 · 海岸超跑 · 碧波白绿",
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-05",
+        "deckId": "miku-collection",
+        "title": "晶体棱镜",
+        "subtitle": "霓虹特写",
+        "imageUrl": "./collections/miku-collection/05_full.webp",
+        "thumbUrl": "./collections/miku-collection/05_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1664,
+        "height": 1248,
+        "palette": [
+          "#49838E",
+          "#ECF1F2",
+          "#D9C3BE",
+          "#2B4F59",
+          "#928685"
+        ],
+        "ambientHex": "#49838E",
+        "defaultNote": "Krea 2 典藏作品 · 初音未来 · 葱光超跑 · 晶体棱镜 · 霓虹特写",
+        "isBuiltIn": true
+      },
+      {
+        "id": "miku-collection-06",
+        "deckId": "miku-collection",
+        "title": "碎光棱镜",
+        "subtitle": "星芒典藏",
+        "imageUrl": "./collections/miku-collection/06_full.webp",
+        "thumbUrl": "./collections/miku-collection/06_thumb.webp",
+        "liveVideoUrl": null,
+        "width": 1258,
+        "height": 707,
+        "palette": [
+          "#F5EEEC",
+          "#81A3AA",
+          "#474B48",
+          "#4B6D72",
+          "#C8D5D9"
+        ],
+        "ambientHex": "#4B6D72",
+        "defaultNote": "Krea 2 典藏作品 · 初音未来 · 葱光超跑 · 碎光棱镜 · 星芒典藏",
+        "isBuiltIn": true
+      }
+    ]
   }
 ]

@@ -89,6 +89,18 @@ DECKS = [
         "filter": lambda fn: fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")),
         "liveMap": {},
     },
+    {
+        "id": "miku-collection",
+        "code": "DECK 07",
+        "titleZh": "初音未来 · 葱光超跑",
+        "titleEn": "HATSUNE MIKU 01",
+        "subtitle": "超跑张力构图与霓虹碎光棱镜特写",
+        "accent": "#39C5BB",
+        "spineTag": "MIKU 01",
+        "srcDir": Path(r"D:\Antigravity_file\Krea2_初音未来_超跑与棱镜"),
+        "filter": lambda fn: fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")),
+        "liveMap": {},
+    },
 ]
 
 
