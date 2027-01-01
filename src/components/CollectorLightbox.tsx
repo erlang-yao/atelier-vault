@@ -12,6 +12,7 @@ import { Icon } from './Icons'
 
 interface CollectorLightboxProps {
   deck: SeedDeck
+  allDecks: SeedDeck[]
   items: VaultItem[]
   index: number
   theme: VaultTheme
@@ -21,6 +22,7 @@ interface CollectorLightboxProps {
   pinnedCount: number
   onToggleFavorite: (itemId: string) => void
   onToggleCoverPin: (deckId: string, itemId: string) => void
+  onMoveItemToDeck: (item: VaultItem, targetDeckId: string) => void
   onBlindBoxRedraw: () => void
   onFindSimilarColor: (hex: string) => void
   onStartExhibition: () => void
@@ -42,6 +44,7 @@ interface CollectorLightboxProps {
  */
 export function CollectorLightbox({
   deck,
+  allDecks,
   items,
   index,
   theme,
@@ -51,6 +54,7 @@ export function CollectorLightbox({
   pinnedCount,
   onToggleFavorite,
   onToggleCoverPin,
+  onMoveItemToDeck,
   onBlindBoxRedraw,
   onFindSimilarColor,
   onStartExhibition,
@@ -73,7 +77,9 @@ export function CollectorLightbox({
   const [autoPlay, setAutoPlay] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false)
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false)
   const [exportingPreset, setExportingPreset] = useState<string | null>(null)
+  const otherDecks = allDecks.filter((d) => d.id !== deck.id)
   const [draftTitle, setDraftTitle] = useState(item?.title ?? '')
   const [draftNote, setDraftNote] = useState(item ? getNote(item) : '')
 
@@ -85,6 +91,7 @@ export function CollectorLightbox({
     setLivePaused(false)
     setConfirmDelete(false)
     setDownloadMenuOpen(false)
+    setMoveMenuOpen(false)
     setSelectedSwatchHex(null)
     setCopiedRecipe(false)
     setDraftTitle(item.title)
@@ -119,8 +126,9 @@ export function CollectorLightbox({
         e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
       if (e.key === 'Escape') {
         e.preventDefault()
-        if (downloadMenuOpen) {
+        if (downloadMenuOpen || moveMenuOpen) {
           setDownloadMenuOpen(false)
+          setMoveMenuOpen(false)
           return
         }
         onClose()
@@ -142,7 +150,7 @@ export function CollectorLightbox({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [index, items.length, onChangeIndex, onClose, downloadMenuOpen])
+  }, [index, items.length, onChangeIndex, onClose, downloadMenuOpen, moveMenuOpen])
 
   if (!item) return null
 
@@ -246,8 +254,9 @@ export function CollectorLightbox({
         backdropFilter: 'blur(20px)',
       }}
       onClick={() => {
-        if (downloadMenuOpen) {
+        if (downloadMenuOpen || moveMenuOpen) {
           setDownloadMenuOpen(false)
+          setMoveMenuOpen(false)
           return
         }
         onClose()
@@ -662,6 +671,75 @@ export function CollectorLightbox({
           </button>
         )}
 
+        {isCurator && otherDecks.length > 0 && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setDownloadMenuOpen(false)
+                setMoveMenuOpen((v) => !v)
+              }}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
+                moveMenuOpen
+                  ? isGallery
+                    ? 'bg-[#141312]/12 font-medium'
+                    : 'bg-white/16 font-medium'
+                  : isGallery
+                    ? 'hover:bg-[#141312]/8'
+                    : 'hover:bg-white/10'
+              }`}
+              title="将这张藏品移动到另一个卡盒"
+            >
+              <Icon size={13}>
+                <path d="M5 12h14" />
+                <path d="M13 6l6 6-6 6" />
+              </Icon>
+              <span>移至他盒</span>
+            </button>
+
+            {moveMenuOpen && (
+              <div
+                className={`absolute bottom-full left-1/2 mb-2.5 w-[228px] -translate-x-1/2 overflow-hidden rounded-[16px] border p-1.5 shadow-2xl backdrop-blur-xl ${
+                  isGallery
+                    ? 'border-[#141312]/16 bg-white/98 text-[#141312]'
+                    : 'border-[#E6C792]/22 bg-[#1A1511]/96 text-[#F3ECE1]'
+                }`}
+              >
+                <p className="px-3 py-1 font-mono-tech text-[9.5px] tracking-[0.14em] uppercase opacity-55">
+                  移动到其他卡盒 · MOVE TO
+                </p>
+                <div className="max-h-[240px] overflow-y-auto">
+                  {otherDecks.map((targetDeck) => (
+                    <button
+                      key={targetDeck.id}
+                      type="button"
+                      onClick={() => {
+                        setMoveMenuOpen(false)
+                        vaultAudio.playSlipcaseSlide()
+                        onMoveItemToDeck(item, targetDeck.id)
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[12px] transition ${
+                        isGallery ? 'hover:bg-[#141312]/6' : 'hover:bg-white/8'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: targetDeck.accent }}
+                        />
+                        <span className="truncate font-medium">{targetDeck.titleZh}</span>
+                      </span>
+                      <span className="font-mono-tech shrink-0 text-[10px] opacity-55">
+                        {targetDeck.items.length}张
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {isCurator && (
           <button
             type="button"
@@ -783,7 +861,10 @@ export function CollectorLightbox({
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setDownloadMenuOpen((v) => !v)}
+                onClick={() => {
+                  setMoveMenuOpen(false)
+                  setDownloadMenuOpen((v) => !v)
+                }}
                 className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] transition ${
                   downloadMenuOpen
                     ? isGallery

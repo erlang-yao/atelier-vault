@@ -88,6 +88,8 @@ interface VaultShelfProps {
   onTriggerBlindBox: () => void
   onOpenCreateDeck: () => void
   onDeleteCustomDeck: (deckId: string) => void
+  onReorderDecks: (fromDeckId: string, toDeckId: string) => void
+  onNudgeDeck: (deckId: string, delta: -1 | 1) => void
 }
 
 type ShelfSlot =
@@ -121,10 +123,14 @@ export function VaultShelf({
   onTriggerBlindBox,
   onOpenCreateDeck,
   onDeleteCustomDeck,
+  onReorderDecks,
+  onNudgeDeck,
 }: VaultShelfProps) {
   const isGallery = theme === 'gallery'
   const [hoveredCard, setHoveredCard] = useState<{ deckId: string; fanIdx: number } | null>(null)
   const [hoveredDeckId, setHoveredDeckId] = useState<string | null>(null)
+  const [draggingDeckId, setDraggingDeckId] = useState<string | null>(null)
+  const [dragTargetDeckId, setDragTargetDeckId] = useState<string | null>(null)
 
   const colorMatches = useMemo(() => {
     if (!selectedColorHex) return []
@@ -705,11 +711,14 @@ export function VaultShelf({
 
                     /* -------- REGULAR COLLECTOR SLIPCASE SLOT -------- */
                     const { deck } = slot
+                    const deckPos = decks.findIndex((d) => d.id === deck.id)
                     const previews = pickRepresentativeCards(deck, coverPins[deck.id])
                     const liveCount = deck.items.filter((i) => i.liveVideoUrl).length
                     const isDeckHovered = hoveredDeckId === deck.id
                     const activeFanIdx =
                       hoveredCard?.deckId === deck.id ? hoveredCard.fanIdx : null
+                    const isDragTarget =
+                      dragTargetDeckId === deck.id && draggingDeckId !== null && draggingDeckId !== deck.id
 
                     const target = deck.targetCount ?? Math.max(deck.items.length, 1)
                     const progressRatio = Math.min(1, deck.items.length / target)
@@ -718,6 +727,24 @@ export function VaultShelf({
                     return (
                       <div
                         key={deck.id}
+                        onDragOver={(e) => {
+                          if (!isCurator || !draggingDeckId || draggingDeckId === deck.id) return
+                          e.preventDefault()
+                          e.dataTransfer.dropEffect = 'move'
+                          if (dragTargetDeckId !== deck.id) setDragTargetDeckId(deck.id)
+                        }}
+                        onDragLeave={() => {
+                          if (dragTargetDeckId === deck.id) setDragTargetDeckId(null)
+                        }}
+                        onDrop={(e) => {
+                          if (!isCurator || !draggingDeckId || draggingDeckId === deck.id) return
+                          e.preventDefault()
+                          const src = draggingDeckId
+                          setDraggingDeckId(null)
+                          setDragTargetDeckId(null)
+                          vaultAudio.playSlipcaseSlide()
+                          onReorderDecks(src, deck.id)
+                        }}
                         onMouseEnter={() => {
                           setHoveredDeckId(deck.id)
                           if (previews[0]) onHoverAmbient(previews[0].item.ambientHex)
@@ -727,7 +754,9 @@ export function VaultShelf({
                           setHoveredCard((curr) => (curr?.deckId === deck.id ? null : curr))
                           onHoverAmbient(null)
                         }}
-                        className="group relative flex h-[376px] flex-col justify-end pt-18"
+                        className={`group relative flex h-[376px] flex-col justify-end pt-18 transition-opacity ${
+                          draggingDeckId === deck.id ? 'opacity-55' : ''
+                        }`}
                       >
                         {/* 4 Curated Representative Cards Fanning Out — pulled cleanly ABOVE slipcase rim */}
                         <div className="relative mx-auto mb-[-34px] h-[176px] w-[292px]">
@@ -882,6 +911,17 @@ export function VaultShelf({
                         <div
                           role="button"
                           tabIndex={0}
+                          draggable={isCurator}
+                          onDragStart={(e) => {
+                            if (!isCurator) return
+                            e.dataTransfer.effectAllowed = 'move'
+                            e.dataTransfer.setData('application/x-atelier-deck', deck.id)
+                            setDraggingDeckId(deck.id)
+                          }}
+                          onDragEnd={() => {
+                            setDraggingDeckId(null)
+                            setDragTargetDeckId(null)
+                          }}
                           onClick={() => {
                             vaultAudio.playSlipcaseSlide()
                             onOpenDeck(deck.id, 0)
@@ -895,6 +935,12 @@ export function VaultShelf({
                           }}
                           className={`relative z-20 flex h-[196px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] p-5 text-left transition-all duration-300 group-hover:-translate-y-1 ${
                             isGallery ? 'slipcase-gallery' : 'slipcase-nocturne'
+                          } ${
+                            isDragTarget
+                              ? isGallery
+                                ? 'scale-[1.02] ring-2 ring-[#141312]'
+                                : 'scale-[1.02] ring-2 ring-[#DFBD82]'
+                              : ''
                           }`}
                         >
                           <div
@@ -930,28 +976,72 @@ export function VaultShelf({
                               </h3>
                             </div>
 
-                            {isCurator && !deck.isBuiltIn && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  onDeleteCustomDeck(deck.id)
-                                }}
-                                title="删除此自定义卡盒"
-                                aria-label="删除自定义卡盒"
-                                className={`rounded-full p-1.5 transition ${
-                                  isGallery
-                                    ? 'text-[#141312]/48 hover:bg-[#141312]/8 hover:text-[#B43B2B]'
-                                    : 'text-white/45 hover:bg-white/10 hover:text-[#F07868]'
-                                }`}
-                              >
-                                <Icon size={14}>
-                                  <polyline points="3 6 5 6 21 6" />
-                                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                                  <path d="M10 11v6" />
-                                  <path d="M14 11v6" />
-                                </Icon>
-                              </button>
+                            {isCurator && (
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  disabled={deckPos <= 0}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    vaultAudio.playSlipcaseSlide()
+                                    onNudgeDeck(deck.id, -1)
+                                  }}
+                                  title="卡盒前移一位（也可直接拖拽卡盒换位）"
+                                  aria-label={`将${deck.titleZh}前移一位`}
+                                  className={`rounded-full p-1 transition disabled:pointer-events-none disabled:opacity-20 ${
+                                    isGallery
+                                      ? 'text-[#141312]/58 hover:bg-[#141312]/8 hover:text-[#141312]'
+                                      : 'text-white/55 hover:bg-white/10 hover:text-[#EBD09F]'
+                                  }`}
+                                >
+                                  <Icon size={13}>
+                                    <polyline points="15 18 9 12 15 6" />
+                                  </Icon>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deckPos >= decks.length - 1}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    vaultAudio.playSlipcaseSlide()
+                                    onNudgeDeck(deck.id, 1)
+                                  }}
+                                  title="卡盒后移一位（也可直接拖拽卡盒换位）"
+                                  aria-label={`将${deck.titleZh}后移一位`}
+                                  className={`rounded-full p-1 transition disabled:pointer-events-none disabled:opacity-20 ${
+                                    isGallery
+                                      ? 'text-[#141312]/58 hover:bg-[#141312]/8 hover:text-[#141312]'
+                                      : 'text-white/55 hover:bg-white/10 hover:text-[#EBD09F]'
+                                  }`}
+                                >
+                                  <Icon size={13}>
+                                    <polyline points="9 18 15 12 9 6" />
+                                  </Icon>
+                                </button>
+                                {!deck.isBuiltIn && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      onDeleteCustomDeck(deck.id)
+                                    }}
+                                    title="删除此自定义卡盒"
+                                    aria-label="删除自定义卡盒"
+                                    className={`rounded-full p-1 transition ${
+                                      isGallery
+                                        ? 'text-[#141312]/48 hover:bg-[#141312]/8 hover:text-[#B43B2B]'
+                                        : 'text-white/45 hover:bg-white/10 hover:text-[#F07868]'
+                                    }`}
+                                  >
+                                    <Icon size={13}>
+                                      <polyline points="3 6 5 6 21 6" />
+                                      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                      <path d="M10 11v6" />
+                                      <path d="M14 11v6" />
+                                    </Icon>
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
 

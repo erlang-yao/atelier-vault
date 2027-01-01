@@ -6,9 +6,11 @@ import { Icon } from './Icons'
 interface CuratorModalProps {
   theme: VaultTheme
   isCurator: boolean
+  hasCustomLayout: boolean
   hiddenBuiltInItems: Array<{ item: VaultItem; deckTitle: string }>
   onUnlock: (rememberDevice: boolean) => void
   onLock: () => void
+  onResetLayout: () => void
   onRestoreBuiltInItem: (itemId: string) => void
   onRestoreAllBuiltIn: () => void
   onClose: () => void
@@ -17,9 +19,11 @@ interface CuratorModalProps {
 export function CuratorModal({
   theme,
   isCurator,
+  hasCustomLayout,
   hiddenBuiltInItems,
   onUnlock,
   onLock,
+  onResetLayout,
   onRestoreBuiltInItem,
   onRestoreAllBuiltIn,
   onClose,
@@ -225,9 +229,26 @@ export function CuratorModal({
                   : 'border-[#D4AF72]/24 bg-[#D4AF72]/8 text-[#F3ECE1]/85'
               }`}
             >
-              当前已解锁全部馆长权限：可在首页新建/删除卡盒，在卡盒中拖入新照片、挑选封面，并在灯箱中
-              <strong>下载原图/Live 视频、编辑铭牌笔记、删除任意藏品</strong>。
+              当前已解锁全部馆长权限：可在首页<strong>拖拽或按键调整卡盒顺序</strong>、新建/删除卡盒，在卡盒与灯箱内
+              <strong>拖拽排序照片、跨卡盒移动藏品、下载原图/壁纸裁切、自选封面与删除藏品</strong>。
             </div>
+
+            {hasCustomLayout && (
+              <div className="flex items-center justify-between rounded-xl border border-current/12 px-3.5 py-2.5 text-[12px]">
+                <span className="opacity-80">已自定义卡盒或照片的顺序 / 归属</span>
+                <button
+                  type="button"
+                  onClick={onResetLayout}
+                  className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                    isGallery
+                      ? 'border-[#141312]/16 hover:bg-[#141312]/8'
+                      : 'border-[#DFBD82]/35 text-[#EBD09F] hover:bg-[#DFBD82]/14'
+                  }`}
+                >
+                  恢复默认排序
+                </button>
+              </div>
+            )}
 
             {/* Built-In Artwork Recycle Bin */}
             <div>

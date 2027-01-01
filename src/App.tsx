@@ -12,17 +12,21 @@ import {
   deleteCustomDeck,
   deleteCustomItem,
   loadCoverPins,
+  loadCuratorLayout,
   loadCustomDecks,
   loadCustomItems,
   loadFavorites,
   loadHiddenBuiltInIds,
   loadNoteOverrides,
   saveCoverPins,
+  saveCuratorLayout,
   saveCustomDeck,
   saveCustomItem,
   saveFavorites,
   saveHiddenBuiltInIds,
   saveNoteOverride,
+  updateCustomItemDeck,
+  type CuratorLayout,
 } from './storage/vaultDb'
 import type {
   CardNoteOverride,
@@ -64,6 +68,7 @@ export default function App() {
   const [hiddenBuiltInIds, setHiddenBuiltInIds] = useState<Set<string>>(
     () => new Set(loadHiddenBuiltInIds()),
   )
+  const [layout, setLayout] = useState<CuratorLayout>(() => loadCuratorLayout())
   const [isCurator, setIsCurator] = useState<boolean>(() => loadCuratorUnlocked())
   const [curatorModalOpen, setCuratorModalOpen] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => vaultAudio.isEnabled())
@@ -170,7 +175,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  // Merge built-in Krea2 collections (excluding curator-hidden items) + custom user decks + custom uploaded items + title overrides
+  // Merge built-in Krea2 collections + custom user decks + custom items + Curator ordering & cross-deck moves
   const allDecks: SeedDeck[] = useMemo(() => {
     const applyOverride = (item: VaultItem): VaultItem => {
       const ov = noteOverrides[item.id]
@@ -182,29 +187,85 @@ export default function App() {
       }
     }
 
-    const builtIn = SEED_DECKS.map((d) => {
-      const visibleSeed = d.items.filter((it) => !hiddenBuiltInIds.has(it.id))
-      const extra = customItems.filter((it) => it.deckId === d.id)
-      return {
-        ...d,
-        items: [...visibleSeed, ...extra].map(applyOverride),
+    const baseDecks: SeedDeck[] = [
+      ...SEED_DECKS.map((d) => ({ ...d, items: [] as VaultItem[] })),
+      ...customDecks.map((cd) => ({
+        id: cd.id,
+        code: cd.code,
+        titleZh: cd.titleZh,
+        titleEn: cd.titleEn,
+        subtitle: cd.subtitle,
+        accent: cd.accent,
+        spineTag: cd.spineTag,
+        isBuiltIn: false,
+        items: [] as VaultItem[],
+      })),
+    ]
+
+    const deckMap = new Map<string, SeedDeck>()
+    for (const d of baseDecks) deckMap.set(d.id, d)
+
+    // Gather all visible items (built-in minus hidden + custom IndexedDB items) and route to effective deck
+    const allVisibleItems: VaultItem[] = []
+    for (const d of SEED_DECKS) {
+      for (const it of d.items) {
+        if (!hiddenBuiltInIds.has(it.id)) {
+          allVisibleItems.push(applyOverride(it))
+        }
       }
-    })
+    }
+    for (const it of customItems) {
+      allVisibleItems.push(applyOverride(it))
+    }
 
-    const customs: SeedDeck[] = customDecks.map((cd) => ({
-      id: cd.id,
-      code: cd.code,
-      titleZh: cd.titleZh,
-      titleEn: cd.titleEn,
-      subtitle: cd.subtitle,
-      accent: cd.accent,
-      spineTag: cd.spineTag,
-      isBuiltIn: false,
-      items: customItems.filter((it) => it.deckId === cd.id).map(applyOverride),
+    for (const item of allVisibleItems) {
+      const movedDeckId = layout.itemDeckMoves[item.id]
+      const targetId = movedDeckId && deckMap.has(movedDeckId) ? movedDeckId : item.deckId
+      const targetDeck = deckMap.get(targetId) ?? baseDecks[0]
+      if (targetDeck) {
+        targetDeck.items.push({ ...item, deckId: targetDeck.id })
+      }
+    }
+
+    // Apply per-deck item ordering
+    for (const deck of baseDecks) {
+      const order = layout.itemOrders[deck.id]
+      if (order && order.length > 0) {
+        const rank = new Map(order.map((id, idx) => [id, idx]))
+        deck.items.sort((a, b) => {
+          const ra = rank.get(a.id)
+          const rb = rank.get(b.id)
+          if (ra !== undefined && rb !== undefined) return ra - rb
+          if (ra !== undefined) return -1
+          if (rb !== undefined) return 1
+          return 0
+        })
+      }
+    }
+
+    // Apply shelf deck order & refresh sequential NO.01..NO.0N display codes
+    if (layout.deckOrder.length > 0) {
+      const deckRank = new Map(layout.deckOrder.map((id, idx) => [id, idx]))
+      baseDecks.sort((a, b) => {
+        const ra = deckRank.get(a.id)
+        const rb = deckRank.get(b.id)
+        if (ra !== undefined && rb !== undefined) return ra - rb
+        if (ra !== undefined) return -1
+        if (rb !== undefined) return 1
+        return 0
+      })
+    }
+
+    return baseDecks.map((d, idx) => ({
+      ...d,
+      code: `NO.${String(idx + 1).padStart(2, '0')}`,
     }))
+  }, [customDecks, customItems, hiddenBuiltInIds, layout, noteOverrides])
 
-    return [...builtIn, ...customs]
-  }, [customDecks, customItems, hiddenBuiltInIds, noteOverrides])
+  const hasCustomLayout =
+    layout.deckOrder.length > 0 ||
+    Object.keys(layout.itemDeckMoves).length > 0 ||
+    Object.keys(layout.itemOrders).length > 0
 
   const hiddenBuiltInItems = useMemo(() => {
     if (hiddenBuiltInIds.size === 0) return []
@@ -435,6 +496,145 @@ export default function App() {
     setCreateModalOpen(false)
     showToast('已锁定退出馆长模式，切换回纯净访客视角')
   }
+
+  const updateLayout = useCallback((updater: (prev: CuratorLayout) => CuratorLayout) => {
+    setLayout((prev) => {
+      const next = updater(prev)
+      saveCuratorLayout(next)
+      return next
+    })
+  }, [])
+
+  const handleReorderDecks = useCallback(
+    (fromDeckId: string, toDeckId: string) => {
+      const currentIds = allDecks.map((d) => d.id)
+      const fromIdx = currentIds.indexOf(fromDeckId)
+      const toIdx = currentIds.indexOf(toDeckId)
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return
+      const nextOrder = [...currentIds]
+      const [moved] = nextOrder.splice(fromIdx, 1)
+      nextOrder.splice(toIdx, 0, moved)
+      updateLayout((prev) => ({ ...prev, deckOrder: nextOrder }))
+      showToast('已调整卡盒排列顺序')
+    },
+    [allDecks, showToast, updateLayout],
+  )
+
+  const handleNudgeDeck = useCallback(
+    (deckId: string, delta: -1 | 1) => {
+      const currentIds = allDecks.map((d) => d.id)
+      const idx = currentIds.indexOf(deckId)
+      const targetIdx = idx + delta
+      if (idx === -1 || targetIdx < 0 || targetIdx >= currentIds.length) return
+      const nextOrder = [...currentIds]
+      const [moved] = nextOrder.splice(idx, 1)
+      nextOrder.splice(targetIdx, 0, moved)
+      updateLayout((prev) => ({ ...prev, deckOrder: nextOrder }))
+      showToast('已移动卡盒位置')
+    },
+    [allDecks, showToast, updateLayout],
+  )
+
+  const handleReorderItem = useCallback(
+    (deckId: string, fromItemId: string, toItemId: string) => {
+      const deck = allDecks.find((d) => d.id === deckId)
+      if (!deck) return
+      const ids = deck.items.map((it) => it.id)
+      const fromIdx = ids.indexOf(fromItemId)
+      const toIdx = ids.indexOf(toItemId)
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return
+      const nextIds = [...ids]
+      const [moved] = nextIds.splice(fromIdx, 1)
+      nextIds.splice(toIdx, 0, moved)
+      updateLayout((prev) => ({
+        ...prev,
+        itemOrders: { ...prev.itemOrders, [deckId]: nextIds },
+      }))
+      setActiveCardIndex(toIdx)
+      showToast('已调整照片顺序')
+    },
+    [allDecks, showToast, updateLayout],
+  )
+
+  const handleNudgeItem = useCallback(
+    (deckId: string, itemId: string, delta: -1 | 1) => {
+      const deck = allDecks.find((d) => d.id === deckId)
+      if (!deck) return
+      const ids = deck.items.map((it) => it.id)
+      const idx = ids.indexOf(itemId)
+      const targetIdx = idx + delta
+      if (idx === -1 || targetIdx < 0 || targetIdx >= ids.length) return
+      const nextIds = [...ids]
+      const [moved] = nextIds.splice(idx, 1)
+      nextIds.splice(targetIdx, 0, moved)
+      updateLayout((prev) => ({
+        ...prev,
+        itemOrders: { ...prev.itemOrders, [deckId]: nextIds },
+      }))
+      setActiveCardIndex(targetIdx)
+    },
+    [allDecks, updateLayout],
+  )
+
+  const handleMoveItemToDeck = useCallback(
+    async (item: VaultItem, targetDeckId: string) => {
+      const sourceDeckId = item.deckId
+      if (sourceDeckId === targetDeckId) return
+      const targetDeck = allDecks.find((d) => d.id === targetDeckId)
+      if (!targetDeck) return
+
+      // Remove from source deck cover pins if pinned
+      setCoverPins((prev) => {
+        const curr = prev[sourceDeckId]
+        if (!curr || !curr.includes(item.id)) return prev
+        const next = { ...prev, [sourceDeckId]: curr.filter((id) => id !== item.id) }
+        saveCoverPins(next)
+        return next
+      })
+
+      if (!item.isBuiltIn) {
+        await updateCustomItemDeck(item.id, targetDeckId)
+        const refreshed = await loadCustomItems()
+        setCustomItems(hydrateCustomItems(refreshed))
+      }
+
+      updateLayout((prev) => {
+        const nextMoves = { ...prev.itemDeckMoves }
+        if (item.isBuiltIn) {
+          nextMoves[item.id] = targetDeckId
+        } else {
+          delete nextMoves[item.id]
+        }
+        const nextOrders = { ...prev.itemOrders }
+        if (nextOrders[sourceDeckId]) {
+          nextOrders[sourceDeckId] = nextOrders[sourceDeckId].filter((id) => id !== item.id)
+        }
+        if (nextOrders[targetDeckId]) {
+          nextOrders[targetDeckId] = [
+            ...nextOrders[targetDeckId].filter((id) => id !== item.id),
+            item.id,
+          ]
+        }
+        return {
+          ...prev,
+          itemDeckMoves: nextMoves,
+          itemOrders: nextOrders,
+        }
+      })
+
+      setLightboxIndex(null)
+      setActiveCardIndex((prev) => Math.max(0, prev - 1))
+      showToast(`已将「${item.title}」移入「${targetDeck.titleZh}」`)
+    },
+    [allDecks, hydrateCustomItems, showToast, updateLayout],
+  )
+
+  const handleResetLayout = useCallback(() => {
+    const empty: CuratorLayout = { deckOrder: [], itemDeckMoves: {}, itemOrders: {} }
+    setLayout(empty)
+    saveCuratorLayout(empty)
+    showToast('已恢复全部卡盒与照片默认顺序')
+  }, [showToast])
 
   const handleSaveNote = (itemId: string, note: string) => {
     setNoteOverrides(saveNoteOverride(itemId, { note }))
@@ -745,6 +945,7 @@ export default function App() {
         {openDeck ? (
           <CrateTray
             deck={openDeck}
+            allDecks={allDecks}
             theme={theme}
             isCurator={isCurator}
             viewMode={trayViewMode}
@@ -760,6 +961,9 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'instant' })
             }}
             onUploadFiles={handleUploadFiles}
+            onReorderItem={handleReorderItem}
+            onNudgeItem={handleNudgeItem}
+            onMoveItemToDeck={(item, targetId) => void handleMoveItemToDeck(item, targetId)}
           />
         ) : (
           <VaultShelf
@@ -786,6 +990,8 @@ export default function App() {
             onTriggerBlindBox={handleTriggerBlindBox}
             onOpenCreateDeck={() => setCreateModalOpen(true)}
             onDeleteCustomDeck={(deckId) => void handleDeleteCustomDeck(deckId)}
+            onReorderDecks={handleReorderDecks}
+            onNudgeDeck={handleNudgeDeck}
           />
         )}
       </main>
@@ -794,6 +1000,7 @@ export default function App() {
       {openDeck && lightboxIndex !== null && openDeck.items[lightboxIndex] && (
         <CollectorLightbox
           deck={openDeck}
+          allDecks={allDecks}
           items={openDeck.items}
           index={lightboxIndex}
           theme={theme}
@@ -803,6 +1010,7 @@ export default function App() {
           pinnedCount={(coverPins[openDeck.id] ?? []).length}
           onToggleFavorite={handleToggleFavorite}
           onToggleCoverPin={handleToggleCoverPin}
+          onMoveItemToDeck={(item, targetId) => void handleMoveItemToDeck(item, targetId)}
           onBlindBoxRedraw={handleTriggerBlindBox}
           onFindSimilarColor={handleFindSimilarColor}
           onStartExhibition={() =>
@@ -867,9 +1075,11 @@ export default function App() {
         <CuratorModal
           theme={theme}
           isCurator={isCurator}
+          hasCustomLayout={hasCustomLayout}
           hiddenBuiltInItems={hiddenBuiltInItems}
           onUnlock={handleCuratorUnlock}
           onLock={handleCuratorLock}
+          onResetLayout={handleResetLayout}
           onRestoreBuiltInItem={handleRestoreBuiltInItem}
           onRestoreAllBuiltIn={handleRestoreAllBuiltIn}
           onClose={() => setCuratorModalOpen(false)}

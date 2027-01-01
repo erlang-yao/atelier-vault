@@ -8,6 +8,13 @@ const NOTES_STORAGE_KEY = 'atelier_vault_notes_v1'
 const FAVORITES_STORAGE_KEY = 'atelier_vault_favorites_v1'
 const COVER_PINS_STORAGE_KEY = 'atelier_vault_cover_pins_v1'
 const HIDDEN_BUILTIN_KEY = 'atelier_vault_hidden_builtin_v1'
+const LAYOUT_STORAGE_KEY = 'atelier_vault_layout_v1'
+
+export interface CuratorLayout {
+  deckOrder: string[]
+  itemDeckMoves: Record<string, string>
+  itemOrders: Record<string, string[]>
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -87,6 +94,23 @@ export async function saveCustomItem(item: CustomItemRecord): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_ITEMS, 'readwrite')
     tx.objectStore(STORE_ITEMS).put(item)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+}
+
+export async function updateCustomItemDeck(itemId: string, nextDeckId: string): Promise<void> {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_ITEMS, 'readwrite')
+    const store = tx.objectStore(STORE_ITEMS)
+    const getReq = store.get(itemId)
+    getReq.onsuccess = () => {
+      const rec = getReq.result as CustomItemRecord | undefined
+      if (rec) {
+        store.put({ ...rec, deckId: nextDeckId })
+      }
+    }
     tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error)
   })
@@ -178,6 +202,33 @@ export function loadHiddenBuiltInIds(): string[] {
 export function saveHiddenBuiltInIds(ids: string[]): void {
   try {
     localStorage.setItem(HIDDEN_BUILTIN_KEY, JSON.stringify(ids))
+  } catch {
+    // ignore quota error
+  }
+}
+
+export function loadCuratorLayout(): CuratorLayout {
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY)
+    if (!raw) return { deckOrder: [], itemDeckMoves: {}, itemOrders: {} }
+    const parsed = JSON.parse(raw) as Partial<CuratorLayout>
+    return {
+      deckOrder: Array.isArray(parsed.deckOrder) ? parsed.deckOrder : [],
+      itemDeckMoves:
+        parsed.itemDeckMoves && typeof parsed.itemDeckMoves === 'object'
+          ? parsed.itemDeckMoves
+          : {},
+      itemOrders:
+        parsed.itemOrders && typeof parsed.itemOrders === 'object' ? parsed.itemOrders : {},
+    }
+  } catch {
+    return { deckOrder: [], itemDeckMoves: {}, itemOrders: {} }
+  }
+}
+
+export function saveCuratorLayout(layout: CuratorLayout): void {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layout))
   } catch {
     // ignore quota error
   }

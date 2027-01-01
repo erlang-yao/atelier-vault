@@ -12,6 +12,7 @@ import { Icon } from './Icons'
 
 interface CrateTrayProps {
   deck: SeedDeck
+  allDecks: SeedDeck[]
   theme: VaultTheme
   isCurator: boolean
   viewMode: TrayViewMode
@@ -23,10 +24,14 @@ interface CrateTrayProps {
   onOpenLightbox: (idx: number) => void
   onBackToShelf: () => void
   onUploadFiles: (deckId: string, files: File[]) => Promise<void>
+  onReorderItem: (deckId: string, fromItemId: string, toItemId: string) => void
+  onNudgeItem: (deckId: string, itemId: string, delta: -1 | 1) => void
+  onMoveItemToDeck: (item: VaultItem, targetDeckId: string) => void
 }
 
 export function CrateTray({
   deck,
+  allDecks,
   theme,
   isCurator,
   viewMode,
@@ -38,14 +43,21 @@ export function CrateTray({
   onOpenLightbox,
   onBackToShelf,
   onUploadFiles,
+  onReorderItem,
+  onNudgeItem,
+  onMoveItemToDeck,
 }: CrateTrayProps) {
   const isGallery = theme === 'gallery'
   const items = deck.items
+  const otherDecks = allDecks.filter((d) => d.id !== deck.id)
   const safeIndex = items.length > 0 ? Math.max(0, Math.min(items.length - 1, activeIndex)) : 0
   const activeItem: VaultItem | null = items[safeIndex] ?? null
 
   const [dragOver, setDragOver] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [draggingItemId, setDraggingItemId] = useState<string | null>(null)
+  const [dragTargetItemId, setDragTargetItemId] = useState<string | null>(null)
+  const [moveMenuItemId, setMoveMenuItemId] = useState<string | null>(null)
   const wheelLockRef = useRef(0)
   const dragStartXRef = useRef<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -126,7 +138,11 @@ export function CrateTray({
     }
   }
 
+  const isExternalFileDrag = (e: ReactDragEvent) =>
+    !draggingItemId && Array.from(e.dataTransfer.types || []).includes('Files')
+
   const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!isExternalFileDrag(e)) return
     e.preventDefault()
     setDragOver(false)
     if (!isCurator) return
@@ -146,9 +162,12 @@ export function CrateTray({
     <section
       className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 pt-2 pb-12 sm:px-10"
       onDragOver={(e) => {
-        if (!isCurator) return
+        if (!isCurator || !isExternalFileDrag(e)) return
         e.preventDefault()
         setDragOver(true)
+      }}
+      onClick={() => {
+        if (moveMenuItemId) setMoveMenuItemId(null)
       }}
       onDragLeave={(e) => {
         if (e.currentTarget.contains(e.relatedTarget as Node)) return
@@ -444,28 +463,130 @@ export function CrateTray({
                   {activeItem.width} × {activeItem.height}
                 </span>
                 {isCurator && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleCoverPin(deck.id, activeItem.id)}
-                    className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11.5px] transition ${
-                      pinnedCoverIds.includes(activeItem.id)
-                        ? isGallery
-                          ? 'border-[#8B6A3C]/45 bg-[#8B6A3C]/12 text-[#8B6A3C] font-medium'
-                          : 'border-[#DFBD82]/55 bg-[#DFBD82]/16 text-[#EBD09F] font-medium'
-                        : pillSurface
-                    }`}
-                    title="将此张设为卡盒首页展示的 4 张封面之一"
-                  >
-                    <Icon size={13}>
-                      <path d="M12 17v5" />
-                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                    </Icon>
-                    <span>
-                      {pinnedCoverIds.includes(activeItem.id)
-                        ? `已选封面 (${pinnedCoverIds.length}/4)`
-                        : '设为封面'}
-                    </span>
-                  </button>
+                  <>
+                    <div
+                      className={`flex items-center rounded-full border p-0.5 ${pillSurface}`}
+                      title="调整当前照片在卡盒内的排列顺序（也可拖拽下方胶片缩略图）"
+                    >
+                      <button
+                        type="button"
+                        disabled={safeIndex <= 0}
+                        onClick={() => {
+                          vaultAudio.playCrateFlip()
+                          onNudgeItem(deck.id, activeItem.id, -1)
+                        }}
+                        aria-label="照片前移一位"
+                        className="flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px] transition hover:bg-current/10 disabled:pointer-events-none disabled:opacity-25"
+                      >
+                        <Icon size={12}>
+                          <polyline points="15 18 9 12 15 6" />
+                        </Icon>
+                        <span>前移</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeIndex >= items.length - 1}
+                        onClick={() => {
+                          vaultAudio.playCrateFlip()
+                          onNudgeItem(deck.id, activeItem.id, 1)
+                        }}
+                        aria-label="照片后移一位"
+                        className="flex items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px] transition hover:bg-current/10 disabled:pointer-events-none disabled:opacity-25"
+                      >
+                        <span>后移</span>
+                        <Icon size={12}>
+                          <polyline points="9 18 15 12 9 6" />
+                        </Icon>
+                      </button>
+                    </div>
+
+                    {otherDecks.length > 0 && (
+                      <div className="relative" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMoveMenuItemId((curr) =>
+                              curr === activeItem.id ? null : activeItem.id,
+                            )
+                          }
+                          className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] transition ${pillSurface}`}
+                          title="把这张照片移动到另一个卡盒"
+                        >
+                          <Icon size={13}>
+                            <path d="M5 12h14" />
+                            <path d="M13 6l6 6-6 6" />
+                          </Icon>
+                          <span>移至他盒</span>
+                        </button>
+
+                        {moveMenuItemId === activeItem.id && (
+                          <div
+                            className={`absolute bottom-full left-1/2 z-40 mb-2 w-[224px] -translate-x-1/2 overflow-hidden rounded-[16px] border p-1.5 shadow-2xl backdrop-blur-xl ${
+                              isGallery
+                                ? 'border-[#141312]/16 bg-white/98 text-[#141312]'
+                                : 'border-[#E6C792]/22 bg-[#1A1511]/96 text-[#F3ECE1]'
+                            }`}
+                          >
+                            <p className="px-3 py-1 font-mono-tech text-[9.5px] tracking-[0.14em] uppercase opacity-55">
+                              移动至目标卡盒
+                            </p>
+                            <div className="max-h-[220px] overflow-y-auto">
+                              {otherDecks.map((targetDeck) => (
+                                <button
+                                  key={targetDeck.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setMoveMenuItemId(null)
+                                    vaultAudio.playSlipcaseSlide()
+                                    onMoveItemToDeck(activeItem, targetDeck.id)
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[12px] transition ${
+                                    isGallery ? 'hover:bg-[#141312]/6' : 'hover:bg-white/8'
+                                  }`}
+                                >
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <span
+                                      className="h-2 w-2 shrink-0 rounded-full"
+                                      style={{ backgroundColor: targetDeck.accent }}
+                                    />
+                                    <span className="truncate font-medium">
+                                      {targetDeck.titleZh}
+                                    </span>
+                                  </span>
+                                  <span className="font-mono-tech shrink-0 text-[10px] opacity-55">
+                                    {targetDeck.items.length}张
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onToggleCoverPin(deck.id, activeItem.id)}
+                      className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11.5px] transition ${
+                        pinnedCoverIds.includes(activeItem.id)
+                          ? isGallery
+                            ? 'border-[#8B6A3C]/45 bg-[#8B6A3C]/12 text-[#8B6A3C] font-medium'
+                            : 'border-[#DFBD82]/55 bg-[#DFBD82]/16 text-[#EBD09F] font-medium'
+                          : pillSurface
+                      }`}
+                      title="将此张设为卡盒首页展示的 4 张封面之一"
+                    >
+                      <Icon size={13}>
+                        <path d="M12 17v5" />
+                        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                      </Icon>
+                      <span>
+                        {pinnedCoverIds.includes(activeItem.id)
+                          ? `已选封面 (${pinnedCoverIds.length}/4)`
+                          : '设为封面'}
+                      </span>
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
@@ -486,33 +607,67 @@ export function CrateTray({
                 </button>
               </div>
 
-              {/* Tactile Filmstrip Thumbnail Scrubber */}
+              {/* Tactile Filmstrip Thumbnail Scrubber (Draggable to Reorder in Curator Mode) */}
               <div className="flex max-w-full items-center gap-2 overflow-x-auto px-4 py-1.5">
                 {items.map((it, idx) => {
                   const active = idx === safeIndex
+                  const isTarget =
+                    dragTargetItemId === it.id && draggingItemId !== null && draggingItemId !== it.id
                   return (
                     <button
                       key={it.id}
                       type="button"
+                      draggable={isCurator}
+                      onDragStart={(e) => {
+                        if (!isCurator) return
+                        e.dataTransfer.effectAllowed = 'move'
+                        e.dataTransfer.setData('application/x-atelier-card', it.id)
+                        setDraggingItemId(it.id)
+                      }}
+                      onDragOver={(e) => {
+                        if (!isCurator || !draggingItemId || draggingItemId === it.id) return
+                        e.preventDefault()
+                        e.dataTransfer.dropEffect = 'move'
+                        if (dragTargetItemId !== it.id) setDragTargetItemId(it.id)
+                      }}
+                      onDragLeave={() => {
+                        if (dragTargetItemId === it.id) setDragTargetItemId(null)
+                      }}
+                      onDrop={(e) => {
+                        if (!isCurator || !draggingItemId || draggingItemId === it.id) return
+                        e.preventDefault()
+                        const src = draggingItemId
+                        setDraggingItemId(null)
+                        setDragTargetItemId(null)
+                        vaultAudio.playCrateFlip()
+                        onReorderItem(deck.id, src, it.id)
+                      }}
+                      onDragEnd={() => {
+                        setDraggingItemId(null)
+                        setDragTargetItemId(null)
+                      }}
                       onClick={() => {
                         if (idx !== safeIndex) vaultAudio.playCrateFlip()
                         onChangeActiveIndex(idx)
                       }}
-                      title={it.title}
+                      title={isCurator ? `${it.title}（可拖拽调整顺序）` : it.title}
                       className={`relative shrink-0 overflow-hidden rounded-[8px] border transition-all duration-300 ${
                         isLandscapeDeck ? 'h-11 w-16' : 'h-13 w-10'
                       } ${
-                        active
-                          ? isGallery
-                            ? 'scale-110 border-[#8B6A3C] ring-2 ring-[#8B6A3C]/35'
-                            : 'scale-110 border-[#E6C792] ring-2 ring-[#E6C792]/35'
-                          : 'border-transparent opacity-50 hover:opacity-90'
+                        isTarget
+                          ? 'scale-115 border-[#39C5BB] ring-2 ring-[#39C5BB]'
+                          : active
+                            ? isGallery
+                              ? 'scale-110 border-[#8B6A3C] ring-2 ring-[#8B6A3C]/35'
+                              : 'scale-110 border-[#E6C792] ring-2 ring-[#E6C792]/35'
+                            : 'border-transparent opacity-50 hover:opacity-90'
                       }`}
                     >
                       <img
                         src={it.thumbUrl}
                         alt={it.title}
                         loading="lazy"
+                        draggable={false}
                         className="h-full w-full object-cover"
                       />
                     </button>
@@ -521,7 +676,9 @@ export function CrateTray({
               </div>
 
               <p className={`font-mono-tech text-[10px] tracking-[0.14em] uppercase ${muted}`}>
-                滚轮 / 左右拖拽 / 方向键翻牌 · 点击中央卡片打开典藏灯箱
+                {isCurator
+                  ? '滚轮 / 拖拽翻牌 · 拖拽胶片缩略图或点前移/后移排序 · 切平铺展墙可整墙拖拽'
+                  : '滚轮 / 左右拖拽 / 方向键翻牌 · 点击中央卡片打开典藏灯箱'}
               </p>
             </div>
           )}
@@ -539,16 +696,56 @@ export function CrateTray({
         >
           {items.map((item, idx) => {
             const land = item.width > item.height * 1.15
+            const isDragTarget =
+              dragTargetItemId === item.id && draggingItemId !== null && draggingItemId !== item.id
+            const menuOpen = moveMenuItemId === `wall-${item.id}`
             return (
               <div
                 key={item.id}
-                className={`${land ? 'aspect-[16/10]' : 'aspect-[3/4]'} cursor-zoom-in`}
+                draggable={isCurator}
+                onDragStart={(e) => {
+                  if (!isCurator) return
+                  e.dataTransfer.effectAllowed = 'move'
+                  e.dataTransfer.setData('application/x-atelier-card', item.id)
+                  setDraggingItemId(item.id)
+                }}
+                onDragOver={(e) => {
+                  if (!isCurator || !draggingItemId || draggingItemId === item.id) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  if (dragTargetItemId !== item.id) setDragTargetItemId(item.id)
+                }}
+                onDragLeave={() => {
+                  if (dragTargetItemId === item.id) setDragTargetItemId(null)
+                }}
+                onDrop={(e) => {
+                  if (!isCurator || !draggingItemId || draggingItemId === item.id) return
+                  e.preventDefault()
+                  const src = draggingItemId
+                  setDraggingItemId(null)
+                  setDragTargetItemId(null)
+                  vaultAudio.playCrateFlip()
+                  onReorderItem(deck.id, src, item.id)
+                }}
+                onDragEnd={() => {
+                  setDraggingItemId(null)
+                  setDragTargetItemId(null)
+                }}
+                className={`group/wall relative ${land ? 'aspect-[16/10]' : 'aspect-[3/4]'} cursor-zoom-in rounded-[18px] transition-all ${
+                  draggingItemId === item.id ? 'opacity-45' : ''
+                } ${
+                  isDragTarget
+                    ? isGallery
+                      ? 'scale-[1.02] ring-2 ring-[#141312] ring-offset-2'
+                      : 'scale-[1.02] ring-2 ring-[#DFBD82] ring-offset-2 ring-offset-[#0E0C0A]'
+                    : ''
+                }`}
               >
                 <HoloCard
                   item={item}
                   theme={theme}
                   serialLabel={String(idx + 1).padStart(2, '0')}
-                  enableTilt
+                  enableTilt={!isCurator || !draggingItemId}
                   autoPlayLive={false}
                   useFullRes={false}
                   showCaption
@@ -558,6 +755,95 @@ export function CrateTray({
                     onOpenLightbox(idx)
                   }}
                 />
+
+                {/* Curator Floating Move / Reorder Toolbar on Wall Card */}
+                {isCurator && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`absolute top-2.5 right-2.5 z-30 flex items-center gap-1 rounded-full border border-white/18 bg-black/72 px-1.5 py-1 text-[#F6F0E6] backdrop-blur-md transition-opacity ${
+                      menuOpen ? 'opacity-100' : 'opacity-90 sm:opacity-0 sm:group-hover/wall:opacity-100'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      disabled={idx <= 0}
+                      onClick={() => {
+                        vaultAudio.playCrateFlip()
+                        onNudgeItem(deck.id, item.id, -1)
+                      }}
+                      title="前移一位（也可直接拖拽卡片排序）"
+                      aria-label={`前移 ${item.title}`}
+                      className="rounded-full p-1 transition hover:bg-white/15 disabled:pointer-events-none disabled:opacity-25"
+                    >
+                      <Icon size={12}>
+                        <polyline points="15 18 9 12 15 6" />
+                      </Icon>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx >= items.length - 1}
+                      onClick={() => {
+                        vaultAudio.playCrateFlip()
+                        onNudgeItem(deck.id, item.id, 1)
+                      }}
+                      title="后移一位"
+                      aria-label={`后移 ${item.title}`}
+                      className="rounded-full p-1 transition hover:bg-white/15 disabled:pointer-events-none disabled:opacity-25"
+                    >
+                      <Icon size={12}>
+                        <polyline points="9 18 15 12 9 6" />
+                      </Icon>
+                    </button>
+                    {otherDecks.length > 0 && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMoveMenuItemId((curr) =>
+                              curr === `wall-${item.id}` ? null : `wall-${item.id}`,
+                            )
+                          }
+                          title="移至其他卡盒"
+                          className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] transition hover:bg-white/15"
+                        >
+                          <span>移盒</span>
+                        </button>
+                        {menuOpen && (
+                          <div className="absolute top-full right-0 z-40 mt-2 w-[206px] overflow-hidden rounded-[14px] border border-[#E6C792]/24 bg-[#18130F]/96 p-1.5 text-[#F6F0E6] shadow-2xl backdrop-blur-xl">
+                            <p className="px-2.5 py-1 font-mono-tech text-[9.5px] tracking-[0.12em] uppercase opacity-55">
+                              移至目标卡盒
+                            </p>
+                            <div className="max-h-[200px] overflow-y-auto">
+                              {otherDecks.map((targetDeck) => (
+                                <button
+                                  key={targetDeck.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setMoveMenuItemId(null)
+                                    vaultAudio.playSlipcaseSlide()
+                                    onMoveItemToDeck(item, targetDeck.id)
+                                  }}
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition hover:bg-white/10"
+                                >
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <span
+                                      className="h-2 w-2 shrink-0 rounded-full"
+                                      style={{ backgroundColor: targetDeck.accent }}
+                                    />
+                                    <span className="truncate">{targetDeck.titleZh}</span>
+                                  </span>
+                                  <span className="font-mono-tech shrink-0 text-[9.5px] opacity-55">
+                                    {targetDeck.items.length}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )
           })}
